@@ -121,15 +121,50 @@ describe('Riot polling and downtime reconciliation', () => {
     riot.result.mockResolvedValue(result({ gameEndTimestamp: undefined, participants: [{ puuid: 'p', win: false, championId: 1 }] }))
     await runtime.poll(now); expect(store.state.games[game.id]?.result).toBe('loss')
     expect(store.state.games[game.id]?.endedAt).toBe(game.startedAt + 600_000)
+    expect(store.state.messages).toEqual({})
+  })
+  it.each([
+    [true, false, 'Victoria'],
+    [false, false, 'Derrota'],
+    [false, true, 'remake']
+  ] as const)('announces the confirmed result once (win=%s, remake=%s)', async (win, earlySurrender, label) => {
+    store.state.settings.tracking.announceResult = true
+    store.state.settings.predictions.enabled = false
+    await start()
+    riot.result.mockResolvedValueOnce(result({ participants: [] }))
+    await runtime.poll(now)
+    await runtime.tick(now)
+    expect(twitch.announce).not.toHaveBeenCalled()
+
+    riot.result.mockResolvedValue(result({ gameDuration: earlySurrender ? 180 : 600, participants: [{ puuid: 'p', win, championId: 1, gameEndedInEarlySurrender: earlySurrender }] }))
+    await runtime.poll(now + 1000)
+    await runtime.tick(now + 1000)
+    await runtime.poll(now + 2000)
+    await runtime.tick(now + 2000)
+    expect(twitch.announce).toHaveBeenCalledExactlyOnceWith('b', expect.stringContaining(label), { fallbackToChat: false })
+    expect(twitch.send).not.toHaveBeenCalled()
+  })
+  it('drops a queued result when announcements are disabled before delivery', async () => {
+    store.state.settings.tracking.announceResult = true
+    await start()
+    riot.result.mockResolvedValue(result())
+    await runtime.poll(now)
+    expect(store.state.messages[`game:result:${game.id}`]?.status).toBe('pending')
+    store.state.settings.tracking.announceResult = false
+    await runtime.deliverMessages(now)
+    expect(store.state.messages).toEqual({})
+    expect(twitch.announce).not.toHaveBeenCalled()
   })
   it('recovers a completed historical game for an unknown reminder without creating a prediction', async () => {
     store.state.account = account
+    store.state.settings.tracking.announceResult = true
     addReminder(store.state, actor, 'r', 'remember', now)
     riot.history.mockResolvedValue([game.id]); riot.result.mockResolvedValue(result())
     await runtime.poll(now + 700_000)
     expect(store.state.games[game.id]?.historic).toBe(true)
     expect(store.state.reminders.r?.gameId).toBe(game.id)
     expect(store.state.messages['reminder:r']).toBeDefined()
+    expect(store.state.messages[`game:result:${game.id}`]).toBeUndefined()
     expect(store.state.predictions).toEqual({})
     await runtime.poll(now + 700_001)
     expect(riot.history).toHaveBeenCalledOnce()

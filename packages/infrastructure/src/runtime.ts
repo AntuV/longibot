@@ -11,6 +11,11 @@ import { ProviderError } from './adapters/http.js'
 
 export type StateStore = Pick<Store, 'read' | 'change' | 'emit' | 'deliver'>
 const predictionWindow = 300
+const gameResultText = {
+  win: '¡Victoria! Ganamos la partida de League of Legends.',
+  loss: 'Derrota en la partida de League of Legends.',
+  remake: 'La partida de League of Legends terminó en remake.'
+}
 
 export class Runtime {
   constructor (readonly store: StateStore, readonly riot: Pick<Riot, 'result' | 'history' | 'poll' | 'lol'>, readonly twitch: Pick<Twitch, 'announce' | 'send' | 'user' | 'createClip' | 'clipUrl'>, readonly predictions: PredictionsPort, readonly broadcasterId: string) {}
@@ -28,7 +33,12 @@ export class Runtime {
         const result = match && matchResult(match, s.account.puuid)
         if (match) {
           await this.store.emit(state => {
-            if (state.games[game.id]?.startedAt === null) state.games[game.id]!.startedAt = match.info.gameStartTimestamp
+            const tracked = state.games[game.id]
+            if (!tracked) return []
+            if (tracked.startedAt === null) tracked.startedAt = match.info.gameStartTimestamp
+            if (result && !tracked.result && state.settings.tracking.enabled && state.settings.tracking.announceResult) {
+              message(state, `game:result:${game.id}`, gameResultText[result], now).gameResultAnnouncement = true
+            }
             return confirmGame(state, game.id, match.info.gameEndTimestamp ?? match.info.gameStartTimestamp + match.info.gameDuration * 1000, result ?? undefined)
           })
         }
@@ -134,6 +144,10 @@ export class Runtime {
       const m = s.messages[next.id]
       if (!m || m.status !== 'pending') return false
       if (m.feature && !s.settings[m.feature].enabled) { delete s.messages[m.id]; return false }
+      if (m.gameResultAnnouncement && (!s.settings.tracking.enabled || !s.settings.tracking.announceResult)) {
+        delete s.messages[m.id]
+        return false
+      }
       if (m.predictionInvite) {
         const { gameId, expiresAt } = m.predictionInvite
         if (!s.settings.predictions.enabled || s.predictions[gameId]?.status !== 'ACTIVE' || now >= expiresAt) {
@@ -147,9 +161,11 @@ export class Runtime {
     })
     if (!claimed) return
     try {
-      const id = next.predictionInvite
-        ? await this.twitch.announce(this.broadcasterId, next.text)
-        : await this.twitch.send(this.broadcasterId, next.text, next.replyTo)
+      const id = next.gameResultAnnouncement
+        ? await this.twitch.announce(this.broadcasterId, next.text, { fallbackToChat: false })
+        : next.predictionInvite
+          ? await this.twitch.announce(this.broadcasterId, next.text)
+          : await this.twitch.send(this.broadcasterId, next.text, next.replyTo)
       await this.store.change(s => {
         const m = s.messages[next.id]!
         triviaDelivered(s, m.id, now)
@@ -163,8 +179,8 @@ export class Runtime {
       })
     } catch (e) {
       const status = e instanceof ProviderError || e instanceof DomainError ? e.status : undefined
-      const rejectedInvite = next.predictionInvite && status !== undefined && status >= 400 && status < 500 && status !== 429
-      if (rejectedInvite || (next.replyTo && (status === 400 || status === 404 || status === 422))) {
+      const rejectedAnnouncement = (next.predictionInvite || next.gameResultAnnouncement) && status !== undefined && status >= 400 && status < 500 && status !== 429
+      if (rejectedAnnouncement || (next.replyTo && (status === 400 || status === 404 || status === 422))) {
         await this.store.change(s => {
           delete s.messages[next.id]
           if (next.feature === 'trivia' && next.id.startsWith('trivia:')) {

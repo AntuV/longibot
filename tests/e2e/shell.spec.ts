@@ -47,6 +47,7 @@ test('navigates every administrative screen, submits a reminder and works on mob
   await page.getByRole('button', { name: 'Más' }).click()
   await page.getByRole('link', { name: 'Configuración', exact: true }).click()
   await expect(page.getByLabel('Resolver automáticamente; cancelar remakes')).toBeChecked()
+  await expect(page.getByLabel('Anunciar el resultado al terminar la partida')).not.toBeChecked()
   await expect(page.getByLabel('Trivia', { exact: true })).not.toBeChecked()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.screenshot({ path: 'test-results/dashboard-mobile.png', fullPage: true })

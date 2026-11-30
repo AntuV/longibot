@@ -1552,6 +1552,7 @@ function Features () {
               ...settings.tracking,
               enabled: d.tracking === 'on',
               onlyLive: d.live === 'on',
+              announceResult: d.announceResult === 'on',
               pollSeconds: Number(d.poll),
               queues: d.queues?.trim() ? d.queues.split(',').map(Number) : []
             }
@@ -1574,6 +1575,11 @@ function Features () {
                     'live',
                     'Seguir partidas solo durante el directo',
                     settings.tracking.onlyLive
+                  ],
+                  [
+                    'announceResult',
+                    'Anunciar el resultado al terminar la partida',
+                    settings.tracking.announceResult ?? false
                   ]
                 ] as const
               ).map(([name, label, enabled]) => (

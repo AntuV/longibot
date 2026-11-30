@@ -181,6 +181,10 @@ describe('Twitch HTTP adapter', () => {
     f.mockRejectedValueOnce(new Error('connection lost'))
     await expect(twitch.announce('b', invitation)).rejects.toMatchObject({ status: 0 })
     expect(f).toHaveBeenCalledTimes(6)
+
+    f.mockResolvedValueOnce(json({}, 403))
+    await expect(twitch.announce('b', '¡Victoria!', { fallbackToChat: false })).rejects.toMatchObject({ status: 403 })
+    expect(f).toHaveBeenCalledTimes(7)
   })
 
   it('handles app tokens, identity, validation, chat acknowledgements and prediction operations', async () => {

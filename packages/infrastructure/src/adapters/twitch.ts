@@ -96,13 +96,13 @@ export class Twitch {
     }
   }
 
-  async announce (broadcasterId: string, message: string) {
+  async announce (broadcasterId: string, message: string, { fallbackToChat = true } = {}) {
     const access = await this.access('bot')
     const query = new URLSearchParams({ broadcaster_id: broadcasterId, moderator_id: access.userId })
     try {
       await this.helix(`chat/announcements?${query}`, access.token, 'POST', { message, color: 'orange' })
     } catch (error) {
-      if (error instanceof ProviderError && (error.status === 401 || error.status === 403)) {
+      if (fallbackToChat && error instanceof ProviderError && (error.status === 401 || error.status === 403)) {
         return this.send(broadcasterId, message)
       }
       throw error

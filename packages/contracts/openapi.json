@@ -215,6 +215,7 @@
                     "default": {
                       "enabled": true,
                       "onlyLive": false,
+                      "announceResult": false,
                       "pollSeconds": 45,
                       "queues": []
                     },
@@ -225,6 +226,10 @@
                         "type": "boolean"
                       },
                       "onlyLive": {
+                        "default": false,
+                        "type": "boolean"
+                      },
+                      "announceResult": {
                         "default": false,
                         "type": "boolean"
                       },

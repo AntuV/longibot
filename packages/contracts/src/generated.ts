@@ -115,6 +115,7 @@ export interface paths {
                          * @default {
                          *       "enabled": true,
                          *       "onlyLive": false,
+                         *       "announceResult": false,
                          *       "pollSeconds": 45,
                          *       "queues": []
                          *     }
@@ -124,6 +125,8 @@ export interface paths {
                             enabled: boolean;
                             /** @default false */
                             onlyLive: boolean;
+                            /** @default false */
+                            announceResult?: boolean;
                             /** @default 45 */
                             pollSeconds: number;
                             /** @default [] */

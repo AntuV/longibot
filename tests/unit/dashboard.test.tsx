@@ -160,12 +160,13 @@ describe('administration screens', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Eliminar regla old' })); await userEvent.click(screen.getByRole('button', { name: 'Eliminar regla' }))
     await waitFor(() => expect(requests[1]?.body).toMatchObject({ actions: [] }))
   })
-  it('saves enabled flags, automatic resolution, queue policy and persistent game timings', async () => {
+  it('saves enabled flags, result announcements, automatic resolution and queue policy', async () => {
     mount('/features'); await screen.findByLabelText('Trivia')
     await userEvent.click(screen.getByLabelText('Trivia')); await userEvent.click(screen.getByLabelText('Historias'))
+    await userEvent.click(screen.getByLabelText('Anunciar el resultado al terminar la partida'))
     fireEvent.change(screen.getByLabelText('Colas a seguir'), { target: { value: '420,450' } })
     await userEvent.click(within(screen.getByRole('form', { name: 'Configuración de módulos' })).getByRole('button', { name: 'Guardar configuración' }))
-    await waitFor(() => expect(requests[0]?.body).toMatchObject({ trivia: { enabled: true }, stories: { enabled: true }, predictions: { autoResolve: true, title: '¿Gana esta partida?' }, tracking: { queues: [420, 450] } }))
+    await waitFor(() => expect(requests[0]?.body).toMatchObject({ trivia: { enabled: true }, stories: { enabled: true }, predictions: { autoResolve: true, title: '¿Gana esta partida?' }, tracking: { announceResult: true, queues: [420, 450] } }))
   })
   it('manages the question bank without enabling games and presents per-game win totals', async () => {
     state.questions.q = { id: 'q', text: 'Question?', answers: ['a', 'b'], used: 2 }; state.wins.u = { name: 'Winner', trivia: 2, stories: 3 }; state.stories.r = { id: 'r', family: 'piratas', users: ['u'], winners: ['u'], at: 1 }

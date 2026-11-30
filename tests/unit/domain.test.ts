@@ -22,6 +22,7 @@ describe('settings, permissions and identity', () => {
     expect(settingsSchema.safeParse({ channel: 'evil' }).success).toBe(false)
     expect(settingsSchema.safeParse({ predictions: { yes: 'same', no: 'same' } }).success).toBe(false)
     expect(settingsSchema.safeParse({ tracking: { pollSeconds: 1 } }).success).toBe(false)
+    expect(settingsSchema.parse({ tracking: { enabled: true } }).tracking.announceResult).toBe(false)
     expect(() => requireAdmin(viewer)).toThrow(DomainError)
     expect(() => configure(s, viewer, {})).toThrow()
     expect(() => configure(s, mod, { unknown: true })).toThrow('Configuración inválida')
