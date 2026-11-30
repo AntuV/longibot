@@ -242,7 +242,13 @@ describe('Riot adapter', () => {
     match.info.participants[0]!.gameEndedInEarlySurrender = false; expect(matchResult(match, 'p')).toBeNull()
     match.info.gameDuration = 1200; expect(matchResult(match, 'p')).toBe('loss')
     match.info.participants[0]!.win = true; expect(matchResult(match, 'p')).toBe('win')
-    f.mockResolvedValueOnce(json(match)); expect((await riot.result(account, 'm'))?.metadata.matchId).toBe('m')
+    const stats = { kills: 8, deaths: 0, assists: 10, largestKillingSpree: 4, totalMinionsKilled: 190, neutralMinionsKilled: 12, goldEarned: 13000, totalDamageDealtToChampions: 24000 }
+    const player = { ...match.info.participants[0]!, ...stats }
+    f.mockResolvedValueOnce(json({ ...match, info: { ...match.info, participants: [player, { ...player, puuid: 'other', goldEarned: null }] } }))
+    const parsed = await riot.result(account, 'm')
+    expect(parsed?.metadata.matchId).toBe('m')
+    expect(parsed?.info.participants[0]).toMatchObject(stats)
+    expect(parsed?.info.participants[1]?.goldEarned).toBeUndefined()
   })
   it('limits budgets across endpoints and respects missing credentials', async () => {
     const f = fetcher().mockImplementation(async () => json([])); const riot = new Riot('key', new Http(f))

@@ -4,7 +4,24 @@ import { DomainError } from '../../../features/src/model.js'
 import { Http, ProviderError } from './http.js'
 const participant = z.object({ puuid: z.string().nullish(), championId: z.number(), riotId: z.string().optional(), summonerName: z.string().optional() })
 const spectator = z.object({ gameId: z.number(), gameStartTime: z.number(), gameQueueConfigId: z.number(), participants: z.array(participant) })
-const matchSchema = z.object({ metadata: z.object({ matchId: z.string() }), info: z.object({ gameEndTimestamp: z.number().optional(), gameStartTimestamp: z.number(), gameDuration: z.number(), queueId: z.number(), participants: z.array(z.object({ puuid: z.string(), championId: z.number(), win: z.boolean(), gameEndedInEarlySurrender: z.boolean().optional() })) }) })
+// A missing or malformed display statistic must not block result confirmation.
+const matchStat = z.number().int().nonnegative().optional().catch(undefined)
+const matchParticipant = z.object({
+  puuid: z.string(),
+  championId: z.number(),
+  win: z.boolean(),
+  gameEndedInEarlySurrender: z.boolean().optional(),
+  kills: matchStat,
+  deaths: matchStat,
+  assists: matchStat,
+  largestKillingSpree: matchStat,
+  totalMinionsKilled: matchStat,
+  neutralMinionsKilled: matchStat,
+  goldEarned: matchStat,
+  totalDamageDealtToChampions: matchStat
+})
+const matchSchema = z.object({ metadata: z.object({ matchId: z.string() }), info: z.object({ gameEndTimestamp: z.number().optional(), gameStartTimestamp: z.number(), gameDuration: z.number(), queueId: z.number(), participants: z.array(matchParticipant) }) })
+export type Match = z.infer<typeof matchSchema>
 export class Riot {
   private budget: number[] = []
   private champions: { at: number, data: Record<string, { id: string, key: string, name: string }> } | undefined
@@ -74,7 +91,7 @@ export class Riot {
     return `${player.riotId ?? player.summonerName ?? champion.name}: ${ranked ? `${ranked.tier} ${ranked.rank}, ${ranked.leaguePoints} LP, ${ranked.wins}W/${ranked.losses}L (${Math.round(ranked.wins / Math.max(1, ranked.wins + ranked.losses) * 100)}%)` : 'sin rango SoloQ'}. ${summary}.`
   }
 }
-export function matchResult (match: NonNullable<Awaited<ReturnType<Riot['result']>>>, puuid: string) {
+export function matchResult (match: Match, puuid: string) {
   const p = match.info.participants.find(p => p.puuid === puuid)
   if (!p) return null
   // Early-surrender flag is Riot's explicit remake signal. Never infer from

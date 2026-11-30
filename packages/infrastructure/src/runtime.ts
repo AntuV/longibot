@@ -4,17 +4,33 @@ import type { ChatTask, ClipRequest } from '../../features/src/model.js'
 import { playStory, triviaTick, triviaDelivered } from '../../features/src/games-play.js'
 import type { PredictionsPort, ExternalPrediction } from '../../features/src/predictions.js'
 import type { Store } from './store.js'
-import type { Riot } from './adapters/riot.js'
+import type { Match, Riot } from './adapters/riot.js'
 import type { Twitch } from './adapters/twitch.js'
 import { matchResult } from './adapters/riot.js'
 import { ProviderError } from './adapters/http.js'
 
 export type StateStore = Pick<Store, 'read' | 'change' | 'emit' | 'deliver'>
 const predictionWindow = 300
-const gameResultText = {
-  win: '¡Victoria! Ganamos la partida de League of Legends.',
-  loss: 'Derrota en la partida de League of Legends.',
-  remake: 'La partida de League of Legends terminó en remake.'
+const matchStatNumber = new Intl.NumberFormat('es-AR')
+
+function gameAnnouncement (match: Match, puuid: string, result: NonNullable<ReturnType<typeof matchResult>>) {
+  if (result === 'remake') return 'La partida de League of Legends terminó en remake.'
+
+  const label = result === 'win' ? '¡Victoria!' : 'Derrota'
+  const duration = Math.floor(match.info.gameDuration)
+  const minutes = Math.floor(duration / 60)
+  const seconds = String(duration % 60).padStart(2, '0')
+  const stats = [`${label} ${minutes}:${seconds}`]
+  const player = match.info.participants.find(p => p.puuid === puuid)
+  if (player) {
+    const { kills, deaths, assists, largestKillingSpree, totalMinionsKilled, neutralMinionsKilled, goldEarned, totalDamageDealtToChampions } = player
+    if (kills !== undefined && deaths !== undefined && assists !== undefined) stats.push(`KDA ${kills}/${deaths}/${assists}`)
+    if (largestKillingSpree !== undefined) stats.push(`Racha de ${largestKillingSpree} ${largestKillingSpree === 1 ? 'kill' : 'kills'}`)
+    if (totalMinionsKilled !== undefined && neutralMinionsKilled !== undefined) stats.push(`${totalMinionsKilled + neutralMinionsKilled} CS`)
+    if (goldEarned !== undefined) stats.push(`${matchStatNumber.format(goldEarned)} oro`)
+    if (totalDamageDealtToChampions !== undefined) stats.push(`${matchStatNumber.format(totalDamageDealtToChampions)} daño a campeones`)
+  }
+  return stats.join(' · ')
 }
 
 export class Runtime {
@@ -25,19 +41,21 @@ export class Runtime {
 
   async poll (now: number) {
     const s = await this.store.read()
-    if (!s.account || !s.settings.tracking.enabled || (s.settings.tracking.onlyLive && !s.live)) return
+    const { account } = s
+    if (!account || !s.settings.tracking.enabled || (s.settings.tracking.onlyLive && !s.live)) return
     try {
       // Reconcile stored unfinished games even when a later game is already active.
       for (const game of Object.values(s.games).filter(g => !g.endedAt || !g.result)) {
-        const match = await this.riot.result(s.account, game.id)
-        const result = match && matchResult(match, s.account.puuid)
+        const match = await this.riot.result(account, game.id)
+        const result = match && matchResult(match, account.puuid)
         if (match) {
           await this.store.emit(state => {
             const tracked = state.games[game.id]
             if (!tracked) return []
             if (tracked.startedAt === null) tracked.startedAt = match.info.gameStartTimestamp
             if (result && !tracked.result && state.settings.tracking.enabled && state.settings.tracking.announceResult) {
-              message(state, `game:result:${game.id}`, gameResultText[result], now).gameResultAnnouncement = true
+              const text = gameAnnouncement(match, account.puuid, result)
+              message(state, `game:result:${game.id}`, text, now).gameResultAnnouncement = true
             }
             return confirmGame(state, game.id, match.info.gameEndTimestamp ?? match.info.gameStartTimestamp + match.info.gameDuration * 1000, result ?? undefined)
           })
@@ -46,12 +64,12 @@ export class Runtime {
       // Recover games missed entirely during downtime, but do not emit new starts.
       const pending = Object.values(s.reminders).filter(r => ['awaiting_game_assignment', 'waiting_next_game'].includes(r.status))
       if (pending.length) {
-        const ids = await this.riot.history(s.account, undefined, Math.min(...pending.map(r => r.createdAt)) - 4 * 3600_000)
+        const ids = await this.riot.history(account, undefined, Math.min(...pending.map(r => r.createdAt)) - 4 * 3600_000)
         if (ids.length >= 20 && pending.some(r => r.status === 'waiting_next_game')) throw new DomainError('Historial incompleto para reconstruir la próxima partida; revisar recordatorios pendientes')
         for (const id of ids) {
           if (s.games[id]) continue
-          const match = await this.riot.result(s.account, id)
-          const result = match && matchResult(match, s.account.puuid)
+          const match = await this.riot.result(account, id)
+          const result = match && matchResult(match, account.puuid)
           if (match) {
             await this.store.emit(state => {
               state.games[id] ??= { id, startedAt: match.info.gameStartTimestamp, queue: match.info.queueId, observedAt: now, historic: true }
@@ -61,7 +79,7 @@ export class Runtime {
         }
         if (ids.length < 20) await this.store.emit(() => [{ id: `history:${now}`, type: 'tracking.reconciled.v1', at: now, data: { historyCompleteAfter: Math.min(...pending.map(r => r.createdAt)) } }])
       }
-      const active = await this.riot.poll(s.account, now)
+      const active = await this.riot.poll(account, now)
       // Filtering eligibility applies to predictions, not the shared game cycle.
       await this.store.emit(state => observeGame(state, active, now))
     } catch (e) {

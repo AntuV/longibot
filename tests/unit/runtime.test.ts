@@ -6,7 +6,7 @@ import type { DomainEvent, State } from '../../packages/features/src/model.js'
 import { consumers } from '../../packages/features/src/registry.js'
 import { observeGame } from '../../packages/features/src/games.js'
 import { addReminder } from '../../packages/features/src/reminders.js'
-import type { Riot } from '../../packages/infrastructure/src/adapters/riot.js'
+import type { Match, Riot } from '../../packages/infrastructure/src/adapters/riot.js'
 import type { Twitch } from '../../packages/infrastructure/src/adapters/twitch.js'
 import type { ExternalPrediction, PredictionsPort } from '../../packages/features/src/predictions.js'
 import { ProviderError } from '../../packages/infrastructure/src/adapters/http.js'
@@ -16,7 +16,7 @@ const actor = { id: 'u', name: 'Mod', admin: true }
 const game = { id: 'LA2_1', startedAt: now - 1000, observedAt: now, queue: 420 }
 const account = { gameName: 'Name', tagLine: 'TAG', puuid: 'p', platform: 'la2' as const, region: 'americas' as const }
 const external: ExternalPrediction = { id: 't', title: '¿Gana esta partida?', status: 'ACTIVE', createdAt: now, outcomes: [{ id: 'yes', title: 'Sí' }, { id: 'no', title: 'No' }] }
-const result = (overrides: Partial<{ gameDuration: number, gameEndTimestamp: number | undefined, gameStartTimestamp: number, queueId: number, participants: { puuid: string, win: boolean, championId: number, gameEndedInEarlySurrender?: boolean }[] }> = {}) => ({ metadata: { matchId: game.id }, info: { gameDuration: 600, gameStartTimestamp: game.startedAt, gameEndTimestamp: now + 599_000, queueId: 420, participants: [{ puuid: 'p', win: true, championId: 1 }], ...overrides } })
+const result = (overrides: Partial<Match['info']> = {}) => ({ metadata: { matchId: game.id }, info: { gameDuration: 600, gameStartTimestamp: game.startedAt, gameEndTimestamp: now + 599_000, queueId: 420, participants: [{ puuid: 'p', win: true, championId: 1 }], ...overrides } })
 class Memory implements StateStore {
   state = initialState()
   async read () { return structuredClone(this.state) }
@@ -124,10 +124,10 @@ describe('Riot polling and downtime reconciliation', () => {
     expect(store.state.messages).toEqual({})
   })
   it.each([
-    [true, false, 'Victoria'],
-    [false, false, 'Derrota'],
-    [false, true, 'remake']
-  ] as const)('announces the confirmed result once (win=%s, remake=%s)', async (win, earlySurrender, label) => {
+    [true, false, '¡Victoria! 10:00'],
+    [false, false, 'Derrota 10:00'],
+    [false, true, 'La partida de League of Legends terminó en remake.']
+  ] as const)('announces the confirmed result once (win=%s, remake=%s)', async (win, earlySurrender, text) => {
     store.state.settings.tracking.announceResult = true
     store.state.settings.predictions.enabled = false
     await start()
@@ -141,8 +141,25 @@ describe('Riot polling and downtime reconciliation', () => {
     await runtime.tick(now + 1000)
     await runtime.poll(now + 2000)
     await runtime.tick(now + 2000)
-    expect(twitch.announce).toHaveBeenCalledExactlyOnceWith('b', expect.stringContaining(label), { fallbackToChat: false })
+    expect(twitch.announce).toHaveBeenCalledExactlyOnceWith('b', text, { fallbackToChat: false })
     expect(twitch.send).not.toHaveBeenCalled()
+  })
+  it.each([
+    [true, '¡Victoria! 31:42 · KDA 12/0/9 · Racha de 6 kills · 218 CS · 15.340 oro · 28.450 daño a campeones'],
+    [false, 'Derrota 31:42 · KDA 12/0/9 · Racha de 6 kills · 218 CS · 15.340 oro · 28.450 daño a campeones']
+  ] as const)('announces a compact summary using the tracked player stats (win=%s)', async (win, text) => {
+    store.state.settings.tracking.announceResult = true
+    await start()
+    riot.result.mockResolvedValue(result({
+      gameDuration: 1902,
+      participants: [
+        { puuid: 'other', win: true, championId: 2, kills: 99 },
+        { puuid: 'p', win, championId: 1, kills: 12, deaths: 0, assists: 9, largestKillingSpree: 6, totalMinionsKilled: 210, neutralMinionsKilled: 8, goldEarned: 15340, totalDamageDealtToChampions: 28450 }
+      ]
+    }))
+    await runtime.poll(now)
+    await runtime.deliverMessages(now)
+    expect(twitch.announce).toHaveBeenCalledExactlyOnceWith('b', text, { fallbackToChat: false })
   })
   it('drops a queued result when announcements are disabled before delivery', async () => {
     store.state.settings.tracking.announceResult = true
