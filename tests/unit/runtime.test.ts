@@ -282,11 +282,16 @@ describe('chat delivery', () => {
     expect(store.state.rounds.new?.status).toBe('active')
   })
 
-  it('replies to the original Twitch message when saving a reminder', async () => {
+  it.each([
+    { role: 'streamer', userId: 'b', badges: [] },
+    { role: 'moderator', userId: 'u', badges: [{ set_id: 'moderator' }] },
+    { role: 'lead_moderator', userId: 'u', badges: [{ set_id: 'subscriber' }, { set_id: 'lead_moderator' }] }
+  ])('saves a reminder and replies to the original Twitch message for $role', async ({ userId, badges }) => {
     const command = normalize('event-id', 'channel.chat.message', {
       broadcaster_user_id: 'b',
-      chatter_user_id: 'b',
-      chatter_user_name: 'Streamer',
+      chatter_user_id: userId,
+      chatter_user_name: 'Viewer',
+      badges,
       message_id: 'chat-id',
       message: { text: '!recordar revisar el partido' }
     }, now, 'b')
