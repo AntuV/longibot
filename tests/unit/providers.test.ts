@@ -200,6 +200,18 @@ describe('Twitch HTTP adapter', () => {
     expect(f).toHaveBeenCalledTimes(7)
   })
 
+  it('sends a blue announcement through Helix', async () => {
+    const f = fetcher().mockResolvedValueOnce(new Response(null, { status: 204 }))
+    const twitch = new Twitch({} as Store, config, new Http(f))
+    vi.spyOn(twitch, 'access').mockResolvedValue({ token: 'bot-token', userId: 'bot' })
+
+    const message = 'En contra: @pancheeto_ [Sylas - Oro II 81 LP]'
+    await twitch.announce('b', message, { color: 'blue', fallbackToChat: false })
+    expect(f).toHaveBeenCalledExactlyOnceWith('https://api.twitch.tv/helix/chat/announcements?broadcaster_id=b&moderator_id=bot', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ message, color: 'blue' })
+    }))
+  })
+
   it('handles app tokens, identity, validation, chat acknowledgements and prediction operations', async () => {
     const f = fetcher(); const twitch = new Twitch({} as Store, config, new Http(f))
     expect(await twitch.appAccess()).toBe('app'); expect(await twitch.appAccess()).toBe('app')

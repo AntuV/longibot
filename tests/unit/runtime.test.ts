@@ -9,7 +9,8 @@ import { addReminder } from '../../packages/features/src/reminders.js'
 import type { Match, Riot } from '../../packages/infrastructure/src/adapters/riot.js'
 import type { Twitch } from '../../packages/infrastructure/src/adapters/twitch.js'
 import type { ExternalPrediction, PredictionsPort } from '../../packages/features/src/predictions.js'
-import { ProviderError } from '../../packages/infrastructure/src/adapters/http.js'
+import { Http, ProviderError } from '../../packages/infrastructure/src/adapters/http.js'
+import { SoloBoom } from '../../packages/infrastructure/src/adapters/soloboom.js'
 import { normalize } from '../../packages/infrastructure/src/adapters/eventsub.js'
 const now = 1_000_000
 const actor = { id: 'u', name: 'Mod', admin: true }
@@ -104,6 +105,68 @@ describe('!clip', () => {
     expect(store.state.chatTasks).toEqual({})
   })
 })
+describe('SoloBoom opponents', () => {
+  const prefix = '🟢 @longii_ (SB Winner#SB6 | Oro IV 5 LP) jugando Tristana (0 min).'
+  const opponent = '@pancheeto_ [Sylas - Oro II 81 LP]'
+
+  function setup () {
+    const fetcher = vi.fn<typeof fetch>()
+    const soloBoom = new SoloBoom(new Http(fetcher))
+    runtime = new Runtime(store, riot, twitch, predictions, 'b', soloBoom)
+    store.state.account = account
+    store.state.settings.predictions.enabled = false
+    riot.poll.mockResolvedValue(game)
+    return fetcher
+  }
+
+  it.each([opponent, `${opponent}, @otro [Senna - Plata I 15 LP]`])('announces the full opponent list in blue once per game', async opponents => {
+    const fetcher = setup().mockResolvedValueOnce(new Response(`${prefix} | En contra: ${opponents}`))
+    await runtime.poll(now)
+    await runtime.tick(now)
+    await runtime.poll(now + 45_000)
+    await runtime.tick(now + 45_000)
+
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith('https://bot-soloboom.onrender.com/check?player=longii', expect.any(Object))
+    expect(twitch.announce).toHaveBeenCalledExactlyOnceWith('b', `En contra: ${opponents}`, { color: 'blue', fallbackToChat: false })
+    expect(twitch.send).not.toHaveBeenCalled()
+  })
+
+  it.each(['Sin otros participantes del Soloboom en la sala.', '| A favor: @otro [Senna]', '| En contra: '])('stays silent with %s', async suffix => {
+    const fetcher = setup().mockResolvedValueOnce(new Response(`${prefix} ${suffix}`))
+    await runtime.poll(now)
+    await runtime.tick(now)
+    await runtime.poll(now + 45_000)
+    expect(fetcher).toHaveBeenCalledOnce()
+    expect(twitch.announce).not.toHaveBeenCalled()
+    expect(twitch.send).not.toHaveBeenCalled()
+  })
+
+  it('preserves opponents when the list exceeds the chat message limit', async () => {
+    const opponents = Array.from({ length: 12 }, (_, i) => `@rival${i} [Sylas - Oro II 81 LP]`).join(', ') + `, ${opponent}`.repeat(5)
+    setup().mockResolvedValueOnce(new Response(`${prefix} | En contra: ${opponents}`))
+    await runtime.poll(now)
+    await runtime.tick(now)
+    await runtime.tick(now + 2000)
+    expect(twitch.announce).toHaveBeenCalledTimes(2)
+    expect(twitch.announce.mock.calls.map(([, text]) => text).join(' ')).toBe(`En contra: ${opponents}`)
+  })
+
+  it.each([503, 200])('retries when SoloBoom is unavailable or has yet to detect the match (HTTP %s)', async status => {
+    const fetcher = setup()
+      .mockResolvedValueOnce(new Response('⚪ @longii_ (SB Winner#SB6 | Oro II 70 LP) NO está en partida ahora.', { status }))
+      .mockResolvedValueOnce(new Response(`${prefix} | En contra: ${opponent}`))
+    await runtime.poll(now)
+    await runtime.tick(now)
+    expect(twitch.announce).not.toHaveBeenCalled()
+    expect(store.state.tracking).toBe('active')
+
+    await runtime.poll(now + 45_000)
+    await runtime.tick(now + 45_000)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(twitch.announce).toHaveBeenCalledExactlyOnceWith('b', `En contra: ${opponent}`, { color: 'blue', fallbackToChat: false })
+  })
+})
+
 describe('Riot polling and downtime reconciliation', () => {
   it('respects tracking flags and only-live settings', async () => {
     await runtime.poll(now); expect(riot.poll).not.toHaveBeenCalled()

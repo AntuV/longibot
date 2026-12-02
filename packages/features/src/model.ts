@@ -12,12 +12,12 @@ export const accountSchema = z.object({ gameName: z.string().trim().min(1).max(6
 export type Account = z.infer<typeof accountSchema>
 export interface Actor { id: string, name: string, admin: boolean }
 export interface DomainEvent { id: string, type: string, at: number, data: Record<string, unknown> }
-export interface Game { id: string, startedAt: number | null, observedAt: number, endedAt?: number, queue: number, result?: 'win' | 'loss' | 'remake', historic: boolean }
+export interface Game { id: string, startedAt: number | null, observedAt: number, endedAt?: number, queue: number, result?: 'win' | 'loss' | 'remake', historic: boolean, soloBoomChecked?: true }
 export interface Reminder { id: string, text: string, author: string, createdAt: number, gameId?: string, status: 'waiting_next_game' | 'awaiting_game_assignment' | 'queued' | 'sending' | 'sent' | 'canceled' | 'delivery_unknown', attempts: number, messageId?: string }
 export interface Prediction { gameId: string, status: string, twitchId?: string, outcomes?: { id: string, title: string }[], createdAt: number, reason?: string, requested?: { status: 'LOCKED' | 'RESOLVED' | 'CANCELED', outcome?: string }, creationOptions?: [string, string] }
 export interface Question { id: string, text: string, answers: string[], used: number }
 export interface Round { id: string, questionId: string, expiresAt: number, status: 'pending' | 'active' | 'won' | 'expired' | 'skipped', winner?: string }
-export interface Message { id: string, text: string, status: 'pending' | 'sending' | 'sent' | 'unknown', createdAt: number, attempts: number, reminderId?: string, feature?: 'trivia' | 'stories', externalId?: string, replyTo?: string, predictionInvite?: { gameId: string, expiresAt: number }, gameResultAnnouncement?: true }
+export interface Message { id: string, text: string, status: 'pending' | 'sending' | 'sent' | 'unknown', createdAt: number, attempts: number, reminderId?: string, feature?: 'trivia' | 'stories', externalId?: string, replyTo?: string, predictionInvite?: { gameId: string, expiresAt: number }, gameResultAnnouncement?: true, soloBoomGameId?: string }
 export interface ClipRequest { title?: string, replyTo?: string | undefined, submitted?: { at: number, clipId?: string } }
 export interface ChatTask { id: string, actor: Actor, text: string, at: number, replyTo?: string | undefined, clip?: ClipRequest }
 export interface State {
@@ -49,8 +49,9 @@ export class DomainError extends Error {
   constructor (message: string, readonly status = 400) { super(message) }
 }
 export function requireAdmin (actor: Actor) { if (!actor.admin) throw new DomainError('Se requiere moderador o streamer', 403) }
+export const messageLimit = 480
 export function message (state: State, id: string, text: string, at: number, feature?: 'trivia' | 'stories', replyTo?: string) {
-  state.messages[id] ??= { id, text: text.slice(0, 480), createdAt: at, attempts: 0, status: 'pending', ...(feature ? { feature } : {}), ...(replyTo ? { replyTo } : {}) }
+  state.messages[id] ??= { id, text: text.slice(0, messageLimit), createdAt: at, attempts: 0, status: 'pending', ...(feature ? { feature } : {}), ...(replyTo ? { replyTo } : {}) }
   return state.messages[id]
 }
 export function win (state: State, resultId: string, actor: Actor, game: 'trivia' | 'stories') {

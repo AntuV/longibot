@@ -1,11 +1,12 @@
 import { confirmGame, observeGame } from '../../features/src/games.js'
-import { message, DomainError } from '../../features/src/model.js'
+import { message, messageLimit, DomainError } from '../../features/src/model.js'
 import type { ChatTask, ClipRequest } from '../../features/src/model.js'
 import { playStory, triviaTick, triviaDelivered } from '../../features/src/games-play.js'
 import type { PredictionsPort, ExternalPrediction } from '../../features/src/predictions.js'
 import type { Store } from './store.js'
 import type { Match, Riot } from './adapters/riot.js'
 import type { Twitch } from './adapters/twitch.js'
+import type { SoloBoom } from './adapters/soloboom.js'
 import { matchResult } from './adapters/riot.js'
 import { ProviderError } from './adapters/http.js'
 
@@ -33,8 +34,20 @@ function gameAnnouncement (match: Match, puuid: string, result: NonNullable<Retu
   return stats.join(' · ')
 }
 
+function * soloBoomAnnouncements (opponents: string) {
+  let text = `En contra: ${opponents}`
+  while (text.length > messageLimit) {
+    const space = text.lastIndexOf(' ', messageLimit)
+    const limit = (text.codePointAt(messageLimit - 1) ?? 0) > 0xffff ? messageLimit - 1 : messageLimit
+    const cut = space > 0 ? space : limit
+    yield text.slice(0, cut)
+    text = text.slice(cut).trimStart()
+  }
+  if (text) yield text
+}
+
 export class Runtime {
-  constructor (readonly store: StateStore, readonly riot: Pick<Riot, 'result' | 'history' | 'poll' | 'lol'>, readonly twitch: Pick<Twitch, 'announce' | 'send' | 'user' | 'createClip' | 'clipUrl'>, readonly predictions: PredictionsPort, readonly broadcasterId: string) {}
+  constructor (readonly store: StateStore, readonly riot: Pick<Riot, 'result' | 'history' | 'poll' | 'lol'>, readonly twitch: Pick<Twitch, 'announce' | 'send' | 'user' | 'createClip' | 'clipUrl'>, readonly predictions: PredictionsPort, readonly broadcasterId: string, readonly soloBoom?: Pick<SoloBoom, 'opponents'>) {}
   async error (feature: string, error: unknown, now: number) {
     await this.store.change(s => { s.errors.push({ feature, at: now, message: error instanceof DomainError || error instanceof ProviderError ? error.message : 'Falla de integración; revisar conexión' }); s.errors = s.errors.slice(-100) })
   }
@@ -43,6 +56,7 @@ export class Runtime {
     const s = await this.store.read()
     const { account } = s
     if (!account || !s.settings.tracking.enabled || (s.settings.tracking.onlyLive && !s.live)) return
+    let active: Awaited<ReturnType<Riot['poll']>>
     try {
       // Reconcile stored unfinished games even when a later game is already active.
       for (const game of Object.values(s.games).filter(g => !g.endedAt || !g.result)) {
@@ -79,7 +93,7 @@ export class Runtime {
         }
         if (ids.length < 20) await this.store.emit(() => [{ id: `history:${now}`, type: 'tracking.reconciled.v1', at: now, data: { historyCompleteAfter: Math.min(...pending.map(r => r.createdAt)) } }])
       }
-      const active = await this.riot.poll(account, now)
+      active = await this.riot.poll(account, now)
       // Filtering eligibility applies to predictions, not the shared game cycle.
       await this.store.emit(state => observeGame(state, active, now))
     } catch (e) {
@@ -87,6 +101,27 @@ export class Runtime {
       await this.error('riot', e, now)
       throw e
     }
+    if (active && !s.games[active.id]?.soloBoomChecked && !s.games[active.id]?.endedAt) await this.checkSoloBoom(active.id, now)
+  }
+
+  private async checkSoloBoom (gameId: string, now: number) {
+    if (!this.soloBoom) return
+    let opponents: string | null | undefined
+    try { opponents = await this.soloBoom.opponents() } catch (error) {
+      await this.error('soloboom', error, now)
+      return
+    }
+    // Riot may detect the current match before SoloBoom does.
+    if (opponents === null) return
+    const announcements = opponents ? [...soloBoomAnnouncements(opponents)] : []
+    await this.store.change(s => {
+      const game = s.games[gameId]
+      if (!game || s.activeGame !== gameId || game.endedAt || game.soloBoomChecked) return
+      game.soloBoomChecked = true
+      for (const [part, text] of announcements.entries()) {
+        message(s, `game:soloboom:${gameId}:${part}`, text, now).soloBoomGameId = gameId
+      }
+    })
   }
 
   async reconcilePredictions (now: number) {
@@ -166,6 +201,10 @@ export class Runtime {
         delete s.messages[m.id]
         return false
       }
+      if (m.soloBoomGameId && (!s.settings.tracking.enabled || s.activeGame !== m.soloBoomGameId)) {
+        delete s.messages[m.id]
+        return false
+      }
       if (m.predictionInvite) {
         const { gameId, expiresAt } = m.predictionInvite
         if (!s.settings.predictions.enabled || s.predictions[gameId]?.status !== 'ACTIVE' || now >= expiresAt) {
@@ -179,8 +218,8 @@ export class Runtime {
     })
     if (!claimed) return
     try {
-      const id = next.gameResultAnnouncement
-        ? await this.twitch.announce(this.broadcasterId, next.text, { fallbackToChat: false })
+      const id = next.gameResultAnnouncement || next.soloBoomGameId
+        ? await this.twitch.announce(this.broadcasterId, next.text, { fallbackToChat: false, ...(next.soloBoomGameId ? { color: 'blue' } : {}) })
         : next.predictionInvite
           ? await this.twitch.announce(this.broadcasterId, next.text)
           : await this.twitch.send(this.broadcasterId, next.text, next.replyTo)
@@ -197,7 +236,7 @@ export class Runtime {
       })
     } catch (e) {
       const status = e instanceof ProviderError || e instanceof DomainError ? e.status : undefined
-      const rejectedAnnouncement = (next.predictionInvite || next.gameResultAnnouncement) && status !== undefined && status >= 400 && status < 500 && status !== 429
+      const rejectedAnnouncement = (next.predictionInvite || next.gameResultAnnouncement || next.soloBoomGameId) && status !== undefined && status >= 400 && status < 500 && status !== 429
       if (rejectedAnnouncement || (next.replyTo && (status === 400 || status === 404 || status === 422))) {
         await this.store.change(s => {
           delete s.messages[next.id]

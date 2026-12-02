@@ -11,6 +11,16 @@ export class Http {
   private next = new Map<string, number>()
   constructor (readonly fetcher: typeof fetch = fetch, readonly now = Date.now) {}
   async request (url: string, init: RequestInit = {}): Promise<unknown> {
+    const response = await this.response(url, init)
+    if (response.status === 204) return null
+    return response.json() as Promise<unknown>
+  }
+
+  async text (url: string) {
+    return (await this.response(url, {})).text()
+  }
+
+  private async response (url: string, init: RequestInit) {
     const host = new URL(url).host
     const until = this.next.get(host) ?? 0
     if (this.now() < until) throw new ProviderError(429, until - this.now())
@@ -29,7 +39,6 @@ export class Http {
       }
       throw new ProviderError(response.status, backoff, detail)
     }
-    if (response.status === 204) return null
-    return response.json() as Promise<unknown>
+    return response
   }
 }
