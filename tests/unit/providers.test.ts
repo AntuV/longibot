@@ -138,6 +138,19 @@ describe('Twitch HTTP adapter', () => {
     expect(f.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
   })
 
+  it.each([
+    [json({ message: 'The title did not pass AutoMod checks: submitted text' }, 400), 'AutoMod de Twitch rechazó el título del clip. Probá con !clip seguido de otro título.'],
+    [json({ message: 'The category is not clippable.' }, 400), 'Twitch no permite crear clips en la categoría actual.'],
+    [json({ message: 'Unknown provider error' }, 400), 'Twitch rechazó la solicitud del clip.'],
+    [new Response('Bad gateway response', { status: 400 }), 'Twitch rechazó la solicitud del clip.']
+  ])('explains a clip rejection when Twitch provides a recognizable reason', async (response, message) => {
+    const f = fetcher().mockResolvedValueOnce(response)
+    const twitch = new Twitch({} as Store, config, new Http(f))
+    vi.spyOn(twitch, 'access').mockResolvedValue({ token: 'channel-token', userId: 'b' })
+    await expect(twitch.createClip('b', 'submitted text', 'b')).rejects.toMatchObject({ status: 400, message })
+    expect(f).toHaveBeenCalledOnce()
+  })
+
   it('checks the requester follows the channel before creating a clip', async () => {
     const f = fetcher()
       .mockResolvedValueOnce(json({ total: 0, data: [] }))

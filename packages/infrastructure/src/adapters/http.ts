@@ -1,5 +1,11 @@
 export class ProviderError extends Error {
-  constructor (readonly status: number, readonly retryAfter = 0) { super(`Provider request failed (${status})`) }
+  readonly #detail: string | undefined
+  constructor (readonly status: number, readonly retryAfter = 0, detail?: string) {
+    super(`Provider request failed (${status})`)
+    this.#detail = detail
+  }
+
+  get detail () { return this.#detail }
 }
 export class Http {
   private next = new Map<string, number>()
@@ -16,7 +22,12 @@ export class Http {
       const reset = Number(response.headers.get('ratelimit-reset')) * 1000 - this.now()
       const backoff = response.status === 429 ? Math.max(1000, Number.isFinite(retry) ? retry : 0, Number.isFinite(reset) ? reset : 0) : 0
       if (backoff) this.next.set(host, this.now() + backoff)
-      throw new ProviderError(response.status, backoff)
+      let detail: string | undefined
+      if (response.status === 400) {
+        const body = await response.json().catch(() => undefined) as { message?: unknown } | null | undefined
+        if (typeof body?.message === 'string') detail = body.message
+      }
+      throw new ProviderError(response.status, backoff, detail)
     }
     if (response.status === 204) return null
     return response.json() as Promise<unknown>

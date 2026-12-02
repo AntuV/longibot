@@ -125,7 +125,19 @@ export class Twitch {
       }
       const query = new URLSearchParams({ broadcaster_id: broadcasterId })
       if (title) query.set('title', title)
-      const result = z.object({ data: z.tuple([z.object({ id: z.string().min(1) })]) }).parse(await this.helix(`clips?${query}`, access.token, 'POST'))
+      const response = await this.helix(`clips?${query}`, access.token, 'POST').catch((error: unknown) => {
+        if (error instanceof ProviderError && error.status === 400) {
+          const detail = error.detail ?? ''
+          if (/\bauto[\s-]?mod\b/i.test(detail)) {
+            throw new DomainError('AutoMod de Twitch rechazó el título del clip. Probá con !clip seguido de otro título.', 400)
+          }
+          if (/\bcategory\b.*\b(?:not clippable|cannot be clipped|does not (?:allow|support) clips)\b/i.test(detail)) {
+            throw new DomainError('Twitch no permite crear clips en la categoría actual.', 400)
+          }
+        }
+        throw error
+      })
+      const result = z.object({ data: z.tuple([z.object({ id: z.string().min(1) })]) }).parse(response)
       return result.data[0].id
     } catch (error) {
       if ((error instanceof ProviderError && error.status === 401) || (error instanceof DomainError && error.status === 503)) {
@@ -133,7 +145,7 @@ export class Twitch {
       }
       if (error instanceof ProviderError && error.status === 404) throw new DomainError('El canal tiene que estar en vivo para crear un clip.', 404)
       if (error instanceof ProviderError && error.status === 403) throw new DomainError('Twitch restringió la creación de clips en este canal.', 403)
-      if (error instanceof ProviderError && error.status === 400) throw new DomainError('Twitch rechazó el clip. Revisá el título y si la categoría permite clips.')
+      if (error instanceof ProviderError && error.status === 400) throw new DomainError('Twitch rechazó la solicitud del clip.', 400)
       if (error instanceof ProviderError && error.status === 429) throw new DomainError('Twitch limitó las solicitudes. Esperá un momento y volvé a usar !clip.', 429)
       throw error
     }
