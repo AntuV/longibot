@@ -380,6 +380,30 @@ describe('chat delivery', () => {
     expect(twitch.send).toHaveBeenCalledWith('b', '¡Recordatorio guardado!', 'chat-id')
     expect(store.state.reminders['event-id']?.text).toBe('revisar el partido')
   })
+
+  it.each([
+    { text: '!recordar', admin: true, expected: 'lista  de jugadas', response: '¡Recordatorio guardado!' },
+    { text: '!recordatorio', admin: true, expected: 'lista  de jugadas', response: '¡Recordatorio guardado!' },
+    { text: '!remind', admin: true, expected: 'lista  de jugadas', response: '¡Recordatorio guardado!' },
+    { text: '!recordar texto propio', admin: true, expected: 'texto propio', response: '¡Recordatorio guardado!' },
+    { text: '!recordar lista', admin: true, expected: undefined, response: 'Sin recordatorios pendientes.' },
+    { text: '!recordar', admin: false, expected: undefined, response: 'moderador' }
+  ])('handles $text as a Twitch reply (admin: $admin)', async ({ text, admin, expected, response }) => {
+    const command = normalize('event-id', 'channel.chat.message', {
+      broadcaster_user_id: 'b',
+      chatter_user_id: 'u',
+      chatter_user_name: 'Moderator',
+      badges: admin ? [{ set_id: 'moderator' }] : [],
+      message_id: 'command-id',
+      message: { text: `@Viewer ${text}` },
+      reply: { parent_message_id: 'parent-id', parent_user_name: 'Viewer', parent_message_body: 'lista  de jugadas' }
+    }, now, 'b')
+    await store.emit(() => [command])
+    await runtime.deliverMessages(now)
+    expect(store.state.reminders['event-id']?.text).toBe(expected)
+    expect(twitch.send).toHaveBeenCalledExactlyOnceWith('b', expect.stringContaining(response), 'command-id')
+  })
+
   it('lets later chat messages through if Twitch rejects a reply to a missing message', async () => {
     message(store.state, 'reply', '¡Recordatorio guardado!', now, undefined, 'deleted-chat-id')
     message(store.state, 'next', 'Siguiente mensaje', now + 1)

@@ -10,7 +10,7 @@ export interface Feature { name: string, events: string[], handle: (s: State, e:
 const all = ['*']
 const helpCommand: Command = ({ state, id, at, replyTo }) => {
   const available = registeredCommands(state)
-  const usage = ['!lol <campeón>', '!recordar <texto|lista|quitar id> (mods)', '!clip [título] (seguidores)']
+  const usage = ['!lol <campeón>', '!recordar <texto|lista|quitar id> o !recordar al responder (mods)', '!clip [título] (seguidores)']
   if (available.includes('!pregunta')) usage.push('!pregunta <va|saltear> (mods)')
   if (available.includes('!historia')) usage.push('!historia [@usuario]')
   message(state, id, usage.join(' · '), at, undefined, replyTo)
@@ -45,13 +45,13 @@ export const features: Feature[] = [
   }
 ]
 export function consumers (type: string, registry = features) { return registry.filter(f => f.events.includes('*') || f.events.includes(type)) }
-export function chat (s: State, actor: Actor, id: string, text: string, at: number, options: Partial<Pick<CommandContext, 'random' | 'guest' | 'replyTo'>> & { registry?: Feature[] } = {}) {
+export function chat (s: State, actor: Actor, id: string, text: string, at: number, options: Partial<Pick<CommandContext, 'random' | 'guest' | 'replyTo' | 'replyParentText'>> & { registry?: Feature[] } = {}) {
   if (!text.startsWith('!')) { answerTrivia(s, actor, text, at, options.replyTo); return }
   const [root, ...args] = text.trim().split(/\s+/)
   try {
     const feature = (options.registry ?? features).find(f => f.commands?.[root?.toLowerCase() ?? ''])
     if (!feature || (feature.enabled && !feature.enabled(s))) return
-    feature.commands![root!.toLowerCase()]!({ state: s, actor, id, text, args, at, random: options.random ?? Math.random(), guest: options.guest, replyTo: options.replyTo })
+    feature.commands![root!.toLowerCase()]!({ state: s, actor, id, text, args, at, random: options.random ?? Math.random(), guest: options.guest, replyTo: options.replyTo, replyParentText: options.replyParentText })
   } catch (error) {
     if (!(error instanceof DomainError)) throw error
     message(s, `error:${id}`, error.message, at, undefined, options.replyTo)
@@ -70,7 +70,10 @@ function channelEvent (s: State, e: DomainEvent) {
     const deferredCommand = /^!(lol|historia)\s+\S/i.exec(e.data.text)?.[1]?.toLowerCase()
     if (deferredCommand) {
       if (deferredCommand === 'lol' || s.settings.stories.enabled) s.chatTasks[e.id] ??= { id: e.id, actor, text: e.data.text, at: e.at, replyTo }
-    } else chat(s, actor, e.id, e.data.text, e.at, { replyTo })
+    } else {
+      const replyParentText = typeof e.data.replyParentText === 'string' ? e.data.replyParentText : undefined
+      chat(s, actor, e.id, e.data.text, e.at, { replyTo, replyParentText })
+    }
   }
   // Gifted subscriptions are represented by the grouped gift event only.
   if (e.type === 'twitch.subscription.started.v1' && e.data.isGift === true) return
