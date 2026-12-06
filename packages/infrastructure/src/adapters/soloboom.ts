@@ -1,7 +1,7 @@
 import { Http } from './http.js'
 
 const checkUrl = 'https://bot-soloboom.onrender.com/check?player=longii'
-const opponentSection = /(?:En contra:|(?:^|\|)\s*Vs:)\s*(.*)/is
+const opponentSection = /(?:En contra:|(?:^|[|\n]|\/\/)\s*Vs:)(.*?)(?=(?:[|\n]|\/\/)\s*(?:Aliados|A favor):|$)/is
 
 export class SoloBoom {
   constructor (readonly http = new Http()) {}

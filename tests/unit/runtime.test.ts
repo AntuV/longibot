@@ -152,6 +152,8 @@ describe('SoloBoom opponents', () => {
   const opponent = '@pancheeto_ [Sylas - Oro II 81 LP]'
   const currentPrefix = '🟢 @longii_ [Mid] (SB Winner#SB6 | Platino I 11 LP · 64% WR | Sesión: 6V-10D (38%)) jugando Vex (0m).'
   const currentOpponent = '@franmota18 [Maestro Yi · EIV 17LP]'
+  const allies = '**@1hern\\_** (HIGH) [Talon · DIII 7LP]'
+  const rival = '**@lcopia** (HIGH) [Ekko · EI 7LP]'
 
   function setup () {
     const fetcher = vi.fn<typeof fetch>()
@@ -164,12 +166,14 @@ describe('SoloBoom opponents', () => {
   }
 
   it.each([
-    { marker: 'En contra:', header: prefix, opponents: opponent },
-    { marker: 'En contra:', header: prefix, opponents: `${opponent}, @otro [Senna - Plata I 15 LP]` },
-    { marker: 'Vs:', header: currentPrefix, opponents: currentOpponent },
-    { marker: 'Vs:', header: `${currentPrefix} | A favor: @aliado [Senna]`, opponents: `${currentOpponent}, ${opponent}` }
-  ])('announces $opponents in blue once per game with $marker', async ({ marker, header, opponents }) => {
-    const fetcher = setup().mockResolvedValueOnce(new Response(`${header} | ${marker} ${opponents}`))
+    { text: `${prefix} | En contra: ${opponent}`, opponents: opponent },
+    { text: `${prefix} | En contra: ${opponent}, @otro [Senna - Plata I 15 LP]`, opponents: `${opponent}, @otro [Senna - Plata I 15 LP]` },
+    { text: `${currentPrefix} | Vs: ${currentOpponent}`, opponents: currentOpponent },
+    { text: `${currentPrefix} | A favor: @aliado [Senna] | Vs: ${currentOpponent}, ${opponent}`, opponents: `${currentOpponent}, ${opponent}` },
+    { text: `${currentPrefix} | Aliados: ${allies} // Vs: ${rival}`, opponents: rival },
+    { text: `${currentPrefix} | Vs: ${rival} // Aliados: ${allies}`, opponents: rival }
+  ])('announces $opponents in blue once per game from $text', async ({ text, opponents }) => {
+    const fetcher = setup().mockResolvedValueOnce(new Response(text))
     await runtime.poll(now)
     await runtime.tick(now)
     await runtime.poll(now + 45_000)
@@ -180,7 +184,15 @@ describe('SoloBoom opponents', () => {
     expect(twitch.send).not.toHaveBeenCalled()
   })
 
-  it.each(['Sin otros participantes del Soloboom en la sala.', 'Sin otros #SB6 en sala.', '| A favor: @otro [Senna]', '| En contra: ', '| Vs: '])('stays silent with %s', async suffix => {
+  it.each([
+    'Sin otros participantes del Soloboom en la sala.',
+    'Sin otros #SB6 en sala.',
+    '| A favor: @otro [Senna]',
+    `| Aliados: ${allies}`,
+    `| Vs: // Aliados: ${allies}`,
+    '| En contra: ',
+    '| Vs: '
+  ])('stays silent with %s', async suffix => {
     const fetcher = setup().mockResolvedValueOnce(new Response(`${prefix} ${suffix}`))
     await runtime.poll(now)
     await runtime.tick(now)
