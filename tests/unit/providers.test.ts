@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { encrypt, decrypt, equal, hash, opaque } from '../../packages/infrastructure/src/crypto.js'
 import { Http } from '../../packages/infrastructure/src/adapters/http.js'
+import { Discord } from '../../packages/infrastructure/src/adapters/discord.js'
 import { eventTypes, normalize, reconcileSubscriptions, verifyWebhook } from '../../packages/infrastructure/src/adapters/eventsub.js'
 import { integrationConfig, Twitch } from '../../packages/infrastructure/src/adapters/twitch.js'
 import { Riot, matchResult } from '../../packages/infrastructure/src/adapters/riot.js'
@@ -14,6 +15,27 @@ const account = { gameName: 'Name', tagLine: 'TAG', puuid: 'p', platform: 'la2' 
 const json = (value: unknown, status = 200, headers = {}) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json', ...headers } })
 const fetcher = () => vi.fn<typeof fetch>()
 afterEach(() => vi.restoreAllMocks())
+describe('Discord clip publication', () => {
+  const url = 'https://www.twitch.tv/longii_/clip/example'
+
+  it('rejects a webhook on a different host without sending the clip or exposing the credential', async () => {
+    const request = fetcher()
+    const discord = new Discord('https://example.com/api/webhooks/123/secret', new Http(request))
+    await expect(discord.publishClip({ title: 'Una jugada', url })).rejects.toThrow('La URL del webhook de Discord es inválida')
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('keeps the link when Twitch returns a blank title', async () => {
+    const request = fetcher().mockResolvedValueOnce(json({ id: 'message-id' }))
+    const discord = new Discord('https://discord.com/api/v10/webhooks/123/secret', new Http(request))
+    await discord.publishClip({ title: '  ', url })
+    expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body))).toEqual({
+      content: `🎬 Clip de Twitch\n${url}`,
+      allowed_mentions: { parse: [] }
+    })
+  })
+})
+
 describe('tokens and config', () => {
   it('uses random opaque identifiers, authenticated encryption and constant-time comparisons', () => {
     const a = opaque(); expect(a).not.toBe(opaque()); expect(hash(a)).toHaveLength(64)

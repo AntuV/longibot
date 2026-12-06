@@ -112,6 +112,30 @@ describe('!clip', () => {
     expect(store.state.chatTasks).toEqual({})
   })
 
+  it('replies in Twitch when Discord is not configured', async () => {
+    const url = 'https://clips.twitch.tv/example'
+    await command('twitch-only', '!clip Una jugada')
+    await runtime.tick(now)
+    twitch.getClip.mockResolvedValueOnce({ id: 'example', url, title: 'Una jugada' })
+    await runtime.tick(now + 2000)
+    expect(twitch.send).toHaveBeenCalledExactlyOnceWith('b', `¡Clip creado! ${url}`, 'chat-twitch-only')
+    expect(store.state.errors).toEqual([])
+  })
+
+  it('does not publish to Discord if the task was already finished during confirmation', async () => {
+    const publishClip = vi.fn<Discord['publishClip']>()
+    runtime = new Runtime(store, riot, twitch, predictions, 'b', undefined, { publishClip })
+    await command('finished', '!clip Una jugada')
+    await runtime.chatTasks(now)
+    twitch.getClip.mockImplementationOnce(async () => {
+      delete store.state.chatTasks.finished
+      return { id: 'example', url: 'https://clips.twitch.tv/example', title: 'Una jugada' }
+    })
+    await runtime.chatTasks(now + 2000)
+    expect(publishClip).not.toHaveBeenCalled()
+    expect(store.state.messages.finished).toBeUndefined()
+  })
+
   it('skips stale commands and never resubmits a clip interrupted during creation', async () => {
     await command('interrupted', '!clip Una jugada')
     store.state.chatTasks.interrupted!.clip!.submitted = { at: now }
