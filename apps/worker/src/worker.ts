@@ -5,6 +5,7 @@ import { Twitch, integrationConfig } from '../../../packages/infrastructure/src/
 import { reconcileSubscriptions } from '../../../packages/infrastructure/src/adapters/eventsub.js'
 import { Riot } from '../../../packages/infrastructure/src/adapters/riot.js'
 import { SoloBoom } from '../../../packages/infrastructure/src/adapters/soloboom.js'
+import { Discord } from '../../../packages/infrastructure/src/adapters/discord.js'
 import { ProviderError } from '../../../packages/infrastructure/src/adapters/http.js'
 import { DomainError } from '../../../packages/features/src/model.js'
 import { logger } from '../../../packages/infrastructure/src/logger.js'
@@ -30,7 +31,13 @@ export class Worker {
       if (!broadcasterId) return
       try {
         this.twitch ??= new Twitch(this.store, integrationConfig())
-        this.runtime ??= new Runtime(this.store, new Riot(process.env.RIOT_API_KEY ?? ''), this.twitch, this.twitch.predictions(broadcasterId), broadcasterId, this.channel === 'longii_' ? new SoloBoom() : undefined)
+        const discordWebhook = process.env.DISCORD_CLIPS_WEBHOOK_URL?.trim()
+        this.runtime ??= new Runtime(
+          this.store, new Riot(process.env.RIOT_API_KEY ?? ''), this.twitch,
+          this.twitch.predictions(broadcasterId), broadcasterId,
+          this.channel === 'longii_' ? new SoloBoom() : undefined,
+          discordWebhook ? new Discord(discordWebhook) : undefined
+        )
       } catch { logger.warn('Integration credentials are incomplete'); return }
       if (now < this.identityRetryAt) return
       if (!this.identityCheckedAt || now - this.identityCheckedAt >= 3600_000) {

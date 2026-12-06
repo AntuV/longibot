@@ -7,6 +7,7 @@ import type { Store } from './store.js'
 import type { Match, Riot } from './adapters/riot.js'
 import type { Twitch } from './adapters/twitch.js'
 import type { SoloBoom } from './adapters/soloboom.js'
+import type { Discord } from './adapters/discord.js'
 import { matchResult } from './adapters/riot.js'
 import { ProviderError } from './adapters/http.js'
 
@@ -47,7 +48,7 @@ function * soloBoomAnnouncements (opponents: string) {
 }
 
 export class Runtime {
-  constructor (readonly store: StateStore, readonly riot: Pick<Riot, 'result' | 'history' | 'poll' | 'lol'>, readonly twitch: Pick<Twitch, 'announce' | 'send' | 'user' | 'createClip' | 'clipUrl'>, readonly predictions: PredictionsPort, readonly broadcasterId: string, readonly soloBoom?: Pick<SoloBoom, 'opponents'>) {}
+  constructor (readonly store: StateStore, readonly riot: Pick<Riot, 'result' | 'history' | 'poll' | 'lol'>, readonly twitch: Pick<Twitch, 'announce' | 'send' | 'user' | 'createClip' | 'getClip'>, readonly predictions: PredictionsPort, readonly broadcasterId: string, readonly soloBoom?: Pick<SoloBoom, 'opponents'>, readonly discord?: Pick<Discord, 'publishClip'>) {}
   async error (feature: string, error: unknown, now: number) {
     await this.store.change(s => { s.errors.push({ feature, at: now, message: error instanceof DomainError || error instanceof ProviderError ? error.message : 'Falla de integración; revisar conexión' }); s.errors = s.errors.slice(-100) })
   }
@@ -257,8 +258,10 @@ export class Runtime {
   private async clipTask (task: ChatTask, clip: ClipRequest, now: number) {
     const unconfirmed = 'No pude confirmar que Twitch haya creado el clip.'
     const finish = (text: string) => this.store.change(s => {
+      if (!s.chatTasks[task.id]) return false
       message(s, task.id, text, now, undefined, task.replyTo ?? clip.replyTo)
       delete s.chatTasks[task.id]
+      return true
     })
     if (clip.submitted) {
       const { at, clipId } = clip.submitted
@@ -266,10 +269,14 @@ export class Runtime {
         await finish(unconfirmed)
         return
       }
-      let url: string | undefined
-      try { url = await this.twitch.clipUrl(clipId) } catch (error) { await this.error('clips', error, now) }
-      if (url) await finish(`¡Clip creado! ${url}`)
-      else if (now - at >= 60_000) await finish(unconfirmed)
+      let confirmed: Awaited<ReturnType<Twitch['getClip']>>
+      try { confirmed = await this.twitch.getClip(clipId) } catch (error) { await this.error('clips', error, now) }
+      if (confirmed) {
+        const finished = await finish(`¡Clip creado! ${confirmed.url}`)
+        if (finished && this.discord) {
+          try { await this.discord.publishClip(confirmed) } catch (error) { await this.error('discord', error, now) }
+        }
+      } else if (now - at >= 60_000) await finish(unconfirmed)
       return
     }
     if (now - task.at >= 30_000) {

@@ -10,6 +10,7 @@ import type { Match, Riot } from '../../packages/infrastructure/src/adapters/rio
 import type { Twitch } from '../../packages/infrastructure/src/adapters/twitch.js'
 import type { ExternalPrediction, PredictionsPort } from '../../packages/features/src/predictions.js'
 import { Http, ProviderError } from '../../packages/infrastructure/src/adapters/http.js'
+import { Discord } from '../../packages/infrastructure/src/adapters/discord.js'
 import { SoloBoom } from '../../packages/infrastructure/src/adapters/soloboom.js'
 import { normalize } from '../../packages/infrastructure/src/adapters/eventsub.js'
 const now = 1_000_000
@@ -27,7 +28,7 @@ class Memory implements StateStore {
 }
 let store: Memory
 let riot: { result: ReturnType<typeof vi.fn<Riot['result']>>, history: ReturnType<typeof vi.fn<Riot['history']>>, poll: ReturnType<typeof vi.fn<Riot['poll']>>, lol: ReturnType<typeof vi.fn<Riot['lol']>> }
-let twitch: { [K in 'announce' | 'send' | 'user' | 'createClip' | 'clipUrl']: ReturnType<typeof vi.fn<Twitch[K]>> }
+let twitch: { [K in 'announce' | 'send' | 'user' | 'createClip' | 'getClip']: ReturnType<typeof vi.fn<Twitch[K]>> }
 let predictions: PredictionsPort & { list: ReturnType<typeof vi.fn<PredictionsPort['list']>>, create: ReturnType<typeof vi.fn<PredictionsPort['create']>>, update: ReturnType<typeof vi.fn<PredictionsPort['update']>> }
 let runtime: Runtime
 beforeEach(() => {
@@ -38,7 +39,7 @@ beforeEach(() => {
     send: vi.fn().mockResolvedValue('message-id'),
     user: vi.fn().mockResolvedValue({ id: 'guest', display_name: 'Guest', login: 'guest' }),
     createClip: vi.fn().mockResolvedValue('example'),
-    clipUrl: vi.fn().mockResolvedValue(undefined)
+    getClip: vi.fn().mockResolvedValue(undefined)
   }
   predictions = { list: vi.fn().mockResolvedValue([]), create: vi.fn().mockResolvedValue(external), update: vi.fn().mockImplementation(async (_id, status) => ({ ...external, status })) }
   runtime = new Runtime(store, riot, twitch, predictions, 'b')
@@ -65,9 +66,22 @@ describe('!clip', () => {
     await command('untitled', '!clip   ')
     await runtime.tick(now)
     expect(twitch.createClip).toHaveBeenCalledExactlyOnceWith('b', undefined, actor.id)
-    twitch.clipUrl.mockResolvedValueOnce('https://clips.twitch.tv/example')
+    const url = 'https://clips.twitch.tv/example'
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id: 'message-id' }))
+    const webhook = 'https://discord.com/api/webhooks/123/example-secret'
+    runtime = new Runtime(store, riot, twitch, predictions, 'b', undefined, new Discord(webhook, new Http(fetcher)))
+    twitch.getClip.mockResolvedValueOnce({ id: 'example', url, title: 'Título del stream @everyone' })
     await runtime.tick(now + 2000)
     expect(twitch.send).toHaveBeenCalledExactlyOnceWith('b', '¡Clip creado! https://clips.twitch.tv/example', 'chat-untitled')
+    await runtime.tick(now + 4000)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    const [requestUrl, init] = fetcher.mock.calls[0]!
+    expect(requestUrl).toBe(`${webhook}?wait=true`)
+    expect(init?.method).toBe('POST')
+    expect(JSON.parse(String(init?.body))).toEqual({
+      content: `🎬 Título del stream @everyone\n${url}`,
+      allowed_mentions: { parse: [] }
+    })
   })
 
   it('preserves the title and posts only the confirmed public URL as a reply', async () => {
@@ -76,12 +90,16 @@ describe('!clip', () => {
     await runtime.tick(now)
     expect(twitch.createClip).toHaveBeenCalledExactlyOnceWith('b', '¡Qué  jugada! & GG', actor.id)
     await runtime.tick(now + 2000)
-    expect(twitch.clipUrl).toHaveBeenCalledWith('example')
+    expect(twitch.getClip).toHaveBeenCalledWith('example')
     expect(twitch.send).not.toHaveBeenCalled()
-    twitch.clipUrl.mockResolvedValueOnce(url)
+    const publishClip = vi.fn<Discord['publishClip']>().mockRejectedValue(new ProviderError(403))
+    runtime = new Runtime(store, riot, twitch, predictions, 'b', undefined, { publishClip })
+    twitch.getClip.mockResolvedValueOnce({ id: 'example', url, title: '¡Qué  jugada! & GG' })
     await runtime.tick(now + 4000)
     expect(twitch.send).toHaveBeenCalledExactlyOnceWith('b', `¡Clip creado! ${url}`, 'chat-clip')
     expect(twitch.createClip).toHaveBeenCalledTimes(1)
+    expect(publishClip).toHaveBeenCalledExactlyOnceWith({ id: 'example', url, title: '¡Qué  jugada! & GG' })
+    expect(store.state.errors).toContainEqual({ feature: 'discord', at: now + 4000, message: 'Provider request failed (403)' })
     expect(store.state.chatTasks).toEqual({})
   })
 

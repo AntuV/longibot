@@ -59,6 +59,9 @@ services:
       start_period: 30s
   worker:
     <<: *app
+    environment:
+      <<: *environment
+      DISCORD_CLIPS_WEBHOOK_URL: ${DISCORD_CLIPS_WEBHOOK_URL:-}
     command: [node, dist/apps/worker/src/main.js]
     depends_on:
       migrate: {condition: service_completed_successfully}

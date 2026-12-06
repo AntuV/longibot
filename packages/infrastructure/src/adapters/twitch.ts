@@ -151,9 +151,9 @@ export class Twitch {
     }
   }
 
-  async clipUrl (clipId: string) {
-    const result = z.object({ data: z.array(z.object({ id: z.string(), url: z.url({ protocol: /^https$/ }) })) }).parse(await this.helix(`clips?id=${encodeURIComponent(clipId)}`, await this.appAccess()))
-    return result.data.find(clip => clip.id === clipId)?.url
+  async getClip (clipId: string) {
+    const result = z.object({ data: z.array(z.object({ id: z.string(), url: z.url({ protocol: /^https$/ }), title: z.string() })) }).parse(await this.helix(`clips?id=${encodeURIComponent(clipId)}`, await this.appAccess()))
+    return result.data.find(clip => clip.id === clipId)
   }
 
   async send (broadcasterId: string, message: string, replyTo?: string) {
