@@ -36,14 +36,16 @@ function gameAnnouncement (match: Match, puuid: string, result: NonNullable<Retu
 }
 
 function * soloBoomAnnouncements (text: string) {
-  while (text.length > messageLimit) {
-    const space = text.lastIndexOf(' ', messageLimit)
-    const limit = (text.codePointAt(messageLimit - 1) ?? 0) > 0xffff ? messageLimit - 1 : messageLimit
+  const prefix = '#SB6 '
+  const textLimit = messageLimit - prefix.length
+  while (text.length > textLimit) {
+    const space = text.lastIndexOf(' ', textLimit)
+    const limit = (text.codePointAt(textLimit - 1) ?? 0) > 0xffff ? textLimit - 1 : textLimit
     const cut = space > 0 ? space : limit
-    yield text.slice(0, cut)
+    yield prefix + text.slice(0, cut)
     text = text.slice(cut).trimStart()
   }
-  if (text) yield text
+  if (text) yield prefix + text
 }
 
 export class Runtime {

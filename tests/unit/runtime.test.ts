@@ -189,7 +189,7 @@ describe('SoloBoom participants', () => {
     await runtime.tick(now + 45_000)
 
     expect(fetcher).toHaveBeenCalledExactlyOnceWith('https://bot-soloboom.onrender.com/check?player=longii', expect.any(Object))
-    expect(twitch.announce).toHaveBeenCalledExactlyOnceWith('b', announcement, { color: 'blue', fallbackToChat: false })
+    expect(twitch.announce).toHaveBeenCalledExactlyOnceWith('b', `#SB6 ${announcement}`, { color: 'blue', fallbackToChat: false })
     expect(twitch.send).not.toHaveBeenCalled()
   })
 
@@ -210,14 +210,16 @@ describe('SoloBoom participants', () => {
     expect(twitch.send).not.toHaveBeenCalled()
   })
 
-  it('preserves opponents when the list exceeds the chat message limit', async () => {
+  it('prefixes each part and preserves the list when it exceeds the chat message limit', async () => {
     const opponents = Array.from({ length: 12 }, (_, i) => `@rival${i} [Sylas - Oro II 81 LP]`).join(', ') + `, ${opponent}`.repeat(5)
     setup().mockResolvedValueOnce(new Response(`${prefix} | Aliados: ${allies} // En contra: ${opponents}`))
     await runtime.poll(now)
     await runtime.tick(now)
     await runtime.tick(now + 2000)
     expect(twitch.announce).toHaveBeenCalledTimes(2)
-    expect(twitch.announce.mock.calls.map(([, text]) => text).join(' ')).toBe(`Aliados: ${allies} | En contra: ${opponents}`)
+    const texts = twitch.announce.mock.calls.map(([, text]) => text)
+    expect(texts.every(text => text.startsWith('#SB6 '))).toBe(true)
+    expect(texts.map(text => text.slice('#SB6 '.length)).join(' ')).toBe(`Aliados: ${allies} | En contra: ${opponents}`)
   })
 
   it.each([503, 200])('retries when SoloBoom is unavailable or has yet to detect the match (HTTP %s)', async status => {
@@ -232,7 +234,7 @@ describe('SoloBoom participants', () => {
     await runtime.poll(now + 45_000)
     await runtime.tick(now + 45_000)
     expect(fetcher).toHaveBeenCalledTimes(2)
-    expect(twitch.announce).toHaveBeenCalledExactlyOnceWith('b', `En contra: ${opponent}`, { color: 'blue', fallbackToChat: false })
+    expect(twitch.announce).toHaveBeenCalledExactlyOnceWith('b', `#SB6 En contra: ${opponent}`, { color: 'blue', fallbackToChat: false })
   })
 })
 
