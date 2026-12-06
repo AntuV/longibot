@@ -50,7 +50,8 @@ export function normalize (id: string, type: string, data: Record<string, unknow
   }
   const chat = {
     ...(isChat && typeof data.message_id === 'string' ? { chatMessageId: data.message_id } : {}),
-    ...(reply?.parent_message_body !== undefined ? { replyParentText: reply.parent_message_body } : {})
+    ...(reply?.parent_message_body !== undefined ? { replyParentText: reply.parent_message_body } : {}),
+    ...(reply?.parent_user_name ? { replyParentAuthor: reply.parent_user_name } : {})
   }
   const badges = z.array(z.object({ set_id: z.string() })).safeParse(data.badges)
   const reward = z.object({ id: z.string().optional(), type: z.string().optional() }).safeParse(data.reward)

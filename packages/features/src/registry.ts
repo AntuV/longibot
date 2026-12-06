@@ -45,13 +45,13 @@ export const features: Feature[] = [
   }
 ]
 export function consumers (type: string, registry = features) { return registry.filter(f => f.events.includes('*') || f.events.includes(type)) }
-export function chat (s: State, actor: Actor, id: string, text: string, at: number, options: Partial<Pick<CommandContext, 'random' | 'guest' | 'replyTo' | 'replyParentText'>> & { registry?: Feature[] } = {}) {
+export function chat (s: State, actor: Actor, id: string, text: string, at: number, options: Partial<Pick<CommandContext, 'random' | 'guest' | 'replyTo' | 'replyParentText' | 'replyParentAuthor'>> & { registry?: Feature[] } = {}) {
   if (!text.startsWith('!')) { answerTrivia(s, actor, text, at, options.replyTo); return }
   const [root, ...args] = text.trim().split(/\s+/)
   try {
     const feature = (options.registry ?? features).find(f => f.commands?.[root?.toLowerCase() ?? ''])
     if (!feature || (feature.enabled && !feature.enabled(s))) return
-    feature.commands![root!.toLowerCase()]!({ state: s, actor, id, text, args, at, random: options.random ?? Math.random(), guest: options.guest, replyTo: options.replyTo, replyParentText: options.replyParentText })
+    feature.commands![root!.toLowerCase()]!({ state: s, actor, id, text, args, at, random: options.random ?? Math.random(), guest: options.guest, replyTo: options.replyTo, replyParentText: options.replyParentText, replyParentAuthor: options.replyParentAuthor })
   } catch (error) {
     if (!(error instanceof DomainError)) throw error
     message(s, `error:${id}`, error.message, at, undefined, options.replyTo)
@@ -72,7 +72,8 @@ function channelEvent (s: State, e: DomainEvent) {
       if (deferredCommand === 'lol' || s.settings.stories.enabled) s.chatTasks[e.id] ??= { id: e.id, actor, text: e.data.text, at: e.at, replyTo }
     } else {
       const replyParentText = typeof e.data.replyParentText === 'string' ? e.data.replyParentText : undefined
-      chat(s, actor, e.id, e.data.text, e.at, { replyTo, replyParentText })
+      const replyParentAuthor = typeof e.data.replyParentAuthor === 'string' ? e.data.replyParentAuthor : undefined
+      chat(s, actor, e.id, e.data.text, e.at, { replyTo, replyParentText, replyParentAuthor })
     }
   }
   // Gifted subscriptions are represented by the grouped gift event only.

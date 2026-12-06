@@ -13,7 +13,7 @@ export type Account = z.infer<typeof accountSchema>
 export interface Actor { id: string, name: string, admin: boolean }
 export interface DomainEvent { id: string, type: string, at: number, data: Record<string, unknown> }
 export interface Game { id: string, startedAt: number | null, observedAt: number, endedAt?: number, queue: number, result?: 'win' | 'loss' | 'remake', historic: boolean, soloBoomChecked?: true }
-export interface Reminder { id: string, text: string, author: string, createdAt: number, gameId?: string, status: 'waiting_next_game' | 'awaiting_game_assignment' | 'queued' | 'sending' | 'sent' | 'canceled' | 'delivery_unknown', attempts: number, messageId?: string }
+export interface Reminder { id: string, text: string, author: string, originalAuthor?: string, createdAt: number, gameId?: string, status: 'waiting_next_game' | 'awaiting_game_assignment' | 'queued' | 'sending' | 'sent' | 'canceled' | 'delivery_unknown', attempts: number, messageId?: string }
 export interface Prediction { gameId: string, status: string, twitchId?: string, outcomes?: { id: string, title: string }[], createdAt: number, reason?: string, requested?: { status: 'LOCKED' | 'RESOLVED' | 'CANCELED', outcome?: string }, creationOptions?: [string, string] }
 export interface Question { id: string, text: string, answers: string[], used: number }
 export interface Round { id: string, questionId: string, expiresAt: number, status: 'pending' | 'active' | 'won' | 'expired' | 'skipped', winner?: string }

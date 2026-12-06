@@ -389,13 +389,14 @@ describe('chat delivery', () => {
   })
 
   it.each([
-    { text: '!recordar', admin: true, expected: 'lista  de jugadas', response: '¡Recordatorio guardado!' },
-    { text: '!recordatorio', admin: true, expected: 'lista  de jugadas', response: '¡Recordatorio guardado!' },
-    { text: '!remind', admin: true, expected: 'lista  de jugadas', response: '¡Recordatorio guardado!' },
+    { text: '!recordar', admin: true, expected: 'lista  de jugadas', originalAuthor: 'Viewer', response: '¡Recordatorio guardado!' },
+    { text: '!recordatorio', admin: true, expected: 'lista  de jugadas', originalAuthor: 'Viewer', response: '¡Recordatorio guardado!' },
+    { text: '!remind', admin: true, expected: 'lista  de jugadas', originalAuthor: 'Viewer', response: '¡Recordatorio guardado!' },
     { text: '!recordar texto propio', admin: true, expected: 'texto propio', response: '¡Recordatorio guardado!' },
     { text: '!recordar lista', admin: true, expected: undefined, response: 'Sin recordatorios pendientes.' },
     { text: '!recordar', admin: false, expected: undefined, response: 'moderador' }
-  ])('handles $text as a Twitch reply (admin: $admin)', async ({ text, admin, expected, response }) => {
+  ])('handles $text as a Twitch reply (admin: $admin)', async ({ text, admin, expected, originalAuthor, response }) => {
+    await start()
     const command = normalize('event-id', 'channel.chat.message', {
       broadcaster_user_id: 'b',
       chatter_user_id: 'u',
@@ -408,7 +409,15 @@ describe('chat delivery', () => {
     await store.emit(() => [command])
     await runtime.deliverMessages(now)
     expect(store.state.reminders['event-id']?.text).toBe(expected)
+    expect(store.state.reminders['event-id']?.originalAuthor).toBe(originalAuthor)
     expect(twitch.send).toHaveBeenCalledExactlyOnceWith('b', expect.stringContaining(response), 'command-id')
+    if (expected) {
+      riot.result.mockResolvedValue(result())
+      await runtime.poll(now + 600_000)
+      await runtime.deliverMessages(now + 600_000)
+      const attribution = originalAuthor ? ' (mensaje de Viewer)' : ''
+      expect(twitch.send).toHaveBeenLastCalledWith('b', `Recordatorio de Moderator${attribution}: ${expected}`, undefined)
+    }
   })
 
   it('lets later chat messages through if Twitch rejects a reply to a missing message', async () => {

@@ -1,14 +1,14 @@
 import { DomainError, requireAdmin, message } from './model.js'
-import type { State, Actor, DomainEvent } from './model.js'
+import type { State, Actor, DomainEvent, Reminder } from './model.js'
 
-export function addReminder (s: State, actor: Actor, id: string, text: string, now: number) {
+export function addReminder (s: State, actor: Actor, id: string, text: string, now: number, originalAuthor?: string) {
   requireAdmin(actor)
   text = text.trim()
   if (!text || text.length > 350) throw new DomainError('El recordatorio requiere entre 1 y 350 caracteres')
   if (s.reminders[id]) return s.reminders[id]!
   if (Object.values(s.reminders).filter(r => !['sent', 'canceled'].includes(r.status)).length >= 100) throw new DomainError('Hay 100 recordatorios pendientes')
   const gameId = s.tracking === 'active' ? s.activeGame : undefined
-  const reminder = { id, text, author: actor.name, createdAt: now, attempts: 0, status: gameId ? 'queued' as const : s.tracking === 'unknown' ? 'awaiting_game_assignment' as const : 'waiting_next_game' as const, ...(gameId ? { gameId } : {}) }
+  const reminder: Reminder = { id, text, author: actor.name, createdAt: now, attempts: 0, status: gameId ? 'queued' : s.tracking === 'unknown' ? 'awaiting_game_assignment' : 'waiting_next_game', ...(gameId ? { gameId } : {}), ...(originalAuthor ? { originalAuthor } : {}) }
   s.reminders[id] = reminder
   return reminder
 }
@@ -41,17 +41,19 @@ export function remindersEvent (s: State, e: DomainEvent) {
   // Also recover ended games after assignment/restart; never select by arrival order.
   for (const r of Object.values(s.reminders).sort((a, b) => a.createdAt - b.createdAt)) {
     if (r.status === 'queued' && r.gameId && s.games[r.gameId]?.endedAt) {
-      message(s, `reminder:${r.id}`, `Recordatorio de ${r.author}: ${r.text}`, r.createdAt)
+      const attribution = r.originalAuthor ? ` (mensaje de ${r.originalAuthor})` : ''
+      message(s, `reminder:${r.id}`, `Recordatorio de ${r.author}${attribution}: ${r.text}`, r.createdAt)
       s.messages[`reminder:${r.id}`]!.reminderId = r.id
     }
   }
 }
 
-export const reminderCommand: import('./commands.js').Command = ({ state: s, actor, id, args, at, replyTo, replyParentText }) => {
+export const reminderCommand: import('./commands.js').Command = ({ state: s, actor, id, args, at, replyTo, replyParentText, replyParentAuthor }) => {
   requireAdmin(actor)
   if (args[0] === 'lista') message(s, id, Object.values(s.reminders).filter(r => !['sent', 'canceled'].includes(r.status)).map(r => `${r.id}: ${r.text} [${r.status}]`).join(' | ') || 'Sin recordatorios pendientes.', at, undefined, replyTo)
   else if (args[0] === 'quitar') { cancelReminder(s, actor, args[1] ?? ''); message(s, id, 'Recordatorio cancelado.', at, undefined, replyTo) } else {
-    addReminder(s, actor, id, args.length ? args.join(' ') : replyParentText ?? '', at)
+    if (args.length) addReminder(s, actor, id, args.join(' '), at)
+    else addReminder(s, actor, id, replyParentText ?? '', at, replyParentAuthor)
     message(s, id, '¡Recordatorio guardado!', at, undefined, replyTo)
   }
 }
