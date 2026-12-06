@@ -108,6 +108,8 @@ describe('!clip', () => {
 describe('SoloBoom opponents', () => {
   const prefix = '🟢 @longii_ (SB Winner#SB6 | Oro IV 5 LP) jugando Tristana (0 min).'
   const opponent = '@pancheeto_ [Sylas - Oro II 81 LP]'
+  const currentPrefix = '🟢 @longii_ [Mid] (SB Winner#SB6 | Platino I 11 LP · 64% WR | Sesión: 6V-10D (38%)) jugando Vex (0m).'
+  const currentOpponent = '@franmota18 [Maestro Yi · EIV 17LP]'
 
   function setup () {
     const fetcher = vi.fn<typeof fetch>()
@@ -119,8 +121,13 @@ describe('SoloBoom opponents', () => {
     return fetcher
   }
 
-  it.each([opponent, `${opponent}, @otro [Senna - Plata I 15 LP]`])('announces the full opponent list in blue once per game', async opponents => {
-    const fetcher = setup().mockResolvedValueOnce(new Response(`${prefix} | En contra: ${opponents}`))
+  it.each([
+    { marker: 'En contra:', header: prefix, opponents: opponent },
+    { marker: 'En contra:', header: prefix, opponents: `${opponent}, @otro [Senna - Plata I 15 LP]` },
+    { marker: 'Vs:', header: currentPrefix, opponents: currentOpponent },
+    { marker: 'Vs:', header: `${currentPrefix} | A favor: @aliado [Senna]`, opponents: `${currentOpponent}, ${opponent}` }
+  ])('announces $opponents in blue once per game with $marker', async ({ marker, header, opponents }) => {
+    const fetcher = setup().mockResolvedValueOnce(new Response(`${header} | ${marker} ${opponents}`))
     await runtime.poll(now)
     await runtime.tick(now)
     await runtime.poll(now + 45_000)
@@ -131,7 +138,7 @@ describe('SoloBoom opponents', () => {
     expect(twitch.send).not.toHaveBeenCalled()
   })
 
-  it.each(['Sin otros participantes del Soloboom en la sala.', '| A favor: @otro [Senna]', '| En contra: '])('stays silent with %s', async suffix => {
+  it.each(['Sin otros participantes del Soloboom en la sala.', 'Sin otros #SB6 en sala.', '| A favor: @otro [Senna]', '| En contra: ', '| Vs: '])('stays silent with %s', async suffix => {
     const fetcher = setup().mockResolvedValueOnce(new Response(`${prefix} ${suffix}`))
     await runtime.poll(now)
     await runtime.tick(now)
