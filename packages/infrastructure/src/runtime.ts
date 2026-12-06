@@ -35,8 +35,7 @@ function gameAnnouncement (match: Match, puuid: string, result: NonNullable<Retu
   return stats.join(' · ')
 }
 
-function * soloBoomAnnouncements (opponents: string) {
-  let text = `En contra: ${opponents}`
+function * soloBoomAnnouncements (text: string) {
   while (text.length > messageLimit) {
     const space = text.lastIndexOf(' ', messageLimit)
     const limit = (text.codePointAt(messageLimit - 1) ?? 0) > 0xffff ? messageLimit - 1 : messageLimit
@@ -48,7 +47,7 @@ function * soloBoomAnnouncements (opponents: string) {
 }
 
 export class Runtime {
-  constructor (readonly store: StateStore, readonly riot: Pick<Riot, 'result' | 'history' | 'poll' | 'lol'>, readonly twitch: Pick<Twitch, 'announce' | 'send' | 'user' | 'createClip' | 'getClip'>, readonly predictions: PredictionsPort, readonly broadcasterId: string, readonly soloBoom?: Pick<SoloBoom, 'opponents'>, readonly discord?: Pick<Discord, 'publishClip'>) {}
+  constructor (readonly store: StateStore, readonly riot: Pick<Riot, 'result' | 'history' | 'poll' | 'lol'>, readonly twitch: Pick<Twitch, 'announce' | 'send' | 'user' | 'createClip' | 'getClip'>, readonly predictions: PredictionsPort, readonly broadcasterId: string, readonly soloBoom?: Pick<SoloBoom, 'participants'>, readonly discord?: Pick<Discord, 'publishClip'>) {}
   async error (feature: string, error: unknown, now: number) {
     await this.store.change(s => { s.errors.push({ feature, at: now, message: error instanceof DomainError || error instanceof ProviderError ? error.message : 'Falla de integración; revisar conexión' }); s.errors = s.errors.slice(-100) })
   }
@@ -107,14 +106,16 @@ export class Runtime {
 
   private async checkSoloBoom (gameId: string, now: number) {
     if (!this.soloBoom) return
-    let opponents: string | null | undefined
-    try { opponents = await this.soloBoom.opponents() } catch (error) {
+    let participants: Awaited<ReturnType<SoloBoom['participants']>>
+    try { participants = await this.soloBoom.participants() } catch (error) {
       await this.error('soloboom', error, now)
       return
     }
     // Riot may detect the current match before SoloBoom does.
-    if (opponents === null) return
-    const announcements = opponents ? [...soloBoomAnnouncements(opponents)] : []
+    if (participants === null) return
+    const { allies, opponents } = participants
+    const text = [allies && `Aliados: ${allies}`, opponents && `En contra: ${opponents}`].filter(Boolean).join(' | ')
+    const announcements = [...soloBoomAnnouncements(text)]
     await this.store.change(s => {
       const game = s.games[gameId]
       if (!game || s.activeGame !== gameId || game.endedAt || game.soloBoomChecked) return

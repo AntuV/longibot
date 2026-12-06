@@ -147,13 +147,15 @@ describe('!clip', () => {
     expect(store.state.chatTasks).toEqual({})
   })
 })
-describe('SoloBoom opponents', () => {
+describe('SoloBoom participants', () => {
   const prefix = '🟢 @longii_ (SB Winner#SB6 | Oro IV 5 LP) jugando Tristana (0 min).'
   const opponent = '@pancheeto_ [Sylas - Oro II 81 LP]'
   const currentPrefix = '🟢 @longii_ [Mid] (SB Winner#SB6 | Platino I 11 LP · 64% WR | Sesión: 6V-10D (38%)) jugando Vex (0m).'
   const currentOpponent = '@franmota18 [Maestro Yi · EIV 17LP]'
-  const allies = '**@1hern\\_** (HIGH) [Talon · DIII 7LP]'
-  const rival = '**@lcopia** (HIGH) [Ekko · EI 7LP]'
+  const mixedPrefix = '🟢 @longii_ [MID] (SB Winner#SB6 | Esmeralda II 11 LP · 65% WR | Sesión: 8V-3D (73%)) jugando Miss Fortune (2m).'
+  const nilahPrefix = '🟢 @longii_ [MID] (SB Winner#SB6 | Esmeralda II 11 LP · 65% WR | Sesión: 8V-3D (73%)) jugando Nilah (0m).'
+  const allies = '@1hern_ (HIGH) [Talon · DIII 7LP]'
+  const rival = '@lcopia (HIGH) [Ekko · EI 7LP]'
 
   function setup () {
     const fetcher = vi.fn<typeof fetch>()
@@ -166,13 +168,20 @@ describe('SoloBoom opponents', () => {
   }
 
   it.each([
-    { text: `${prefix} | En contra: ${opponent}`, opponents: opponent },
-    { text: `${prefix} | En contra: ${opponent}, @otro [Senna - Plata I 15 LP]`, opponents: `${opponent}, @otro [Senna - Plata I 15 LP]` },
-    { text: `${currentPrefix} | Vs: ${currentOpponent}`, opponents: currentOpponent },
-    { text: `${currentPrefix} | A favor: @aliado [Senna] | Vs: ${currentOpponent}, ${opponent}`, opponents: `${currentOpponent}, ${opponent}` },
-    { text: `${currentPrefix} | Aliados: ${allies} // Vs: ${rival}`, opponents: rival },
-    { text: `${currentPrefix} | Vs: ${rival} // Aliados: ${allies}`, opponents: rival }
-  ])('announces $opponents in blue once per game from $text', async ({ text, opponents }) => {
+    { text: `${prefix} | En contra: ${opponent}`, announcement: `En contra: ${opponent}` },
+    { text: `${prefix} En contra: ${opponent}`, announcement: `En contra: ${opponent}` },
+    { text: `${prefix} | En contra: ${opponent}, @otro [Senna - Plata I 15 LP]`, announcement: `En contra: ${opponent}, @otro [Senna - Plata I 15 LP]` },
+    { text: `${currentPrefix} | Vs: ${currentOpponent}`, announcement: `En contra: ${currentOpponent}` },
+    { text: `${currentPrefix} | A favor: @otro [Senna]`, announcement: 'Aliados: @otro [Senna]' },
+    { text: `${nilahPrefix} | Aliados: @1hern_ (HIGH) [Kayn · DIII 7LP]`, announcement: 'Aliados: @1hern_ (HIGH) [Kayn · DIII 7LP]' },
+    { text: `${mixedPrefix} | Vs: // Aliados: ${allies}, @otro [Senna]`, announcement: `Aliados: ${allies}, @otro [Senna]` },
+    { text: `${mixedPrefix} | Aliados: // Vs: ${rival}`, announcement: `En contra: ${rival}` },
+    { text: `${currentPrefix} | A favor: @aliado [Senna] | Vs: ${currentOpponent}, ${opponent}`, announcement: `Aliados: @aliado [Senna] | En contra: ${currentOpponent}, ${opponent}` },
+    { text: `${mixedPrefix} | Aliados: ${allies} // Vs: ${rival}`, announcement: `Aliados: ${allies} | En contra: ${rival}` },
+    { text: `${mixedPrefix} | Vs: ${rival} // Aliados: ${allies}`, announcement: `Aliados: ${allies} | En contra: ${rival}` },
+    { text: `${mixedPrefix} | Vs: ${rival} | A favor: ${allies}`, announcement: `Aliados: ${allies} | En contra: ${rival}` },
+    { text: `${mixedPrefix}\r\nVs: ${rival} // ${currentOpponent}\r\nAliados: ${allies}`, announcement: `Aliados: ${allies} | En contra: ${rival} // ${currentOpponent}` }
+  ])('announces $announcement in blue once per game', async ({ text, announcement }) => {
     const fetcher = setup().mockResolvedValueOnce(new Response(text))
     await runtime.poll(now)
     await runtime.tick(now)
@@ -180,16 +189,15 @@ describe('SoloBoom opponents', () => {
     await runtime.tick(now + 45_000)
 
     expect(fetcher).toHaveBeenCalledExactlyOnceWith('https://bot-soloboom.onrender.com/check?player=longii', expect.any(Object))
-    expect(twitch.announce).toHaveBeenCalledExactlyOnceWith('b', `En contra: ${opponents}`, { color: 'blue', fallbackToChat: false })
+    expect(twitch.announce).toHaveBeenCalledExactlyOnceWith('b', announcement, { color: 'blue', fallbackToChat: false })
     expect(twitch.send).not.toHaveBeenCalled()
   })
 
   it.each([
     'Sin otros participantes del Soloboom en la sala.',
     'Sin otros #SB6 en sala.',
-    '| A favor: @otro [Senna]',
-    `| Aliados: ${allies}`,
-    `| Vs: // Aliados: ${allies}`,
+    '| A favor: ',
+    '| Aliados: // Vs: ',
     '| En contra: ',
     '| Vs: '
   ])('stays silent with %s', async suffix => {
@@ -204,12 +212,12 @@ describe('SoloBoom opponents', () => {
 
   it('preserves opponents when the list exceeds the chat message limit', async () => {
     const opponents = Array.from({ length: 12 }, (_, i) => `@rival${i} [Sylas - Oro II 81 LP]`).join(', ') + `, ${opponent}`.repeat(5)
-    setup().mockResolvedValueOnce(new Response(`${prefix} | En contra: ${opponents}`))
+    setup().mockResolvedValueOnce(new Response(`${prefix} | Aliados: ${allies} // En contra: ${opponents}`))
     await runtime.poll(now)
     await runtime.tick(now)
     await runtime.tick(now + 2000)
     expect(twitch.announce).toHaveBeenCalledTimes(2)
-    expect(twitch.announce.mock.calls.map(([, text]) => text).join(' ')).toBe(`En contra: ${opponents}`)
+    expect(twitch.announce.mock.calls.map(([, text]) => text).join(' ')).toBe(`Aliados: ${allies} | En contra: ${opponents}`)
   })
 
   it.each([503, 200])('retries when SoloBoom is unavailable or has yet to detect the match (HTTP %s)', async status => {

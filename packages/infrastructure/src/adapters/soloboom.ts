@@ -1,15 +1,26 @@
 import { Http } from './http.js'
 
 const checkUrl = 'https://bot-soloboom.onrender.com/check?player=longii'
-const opponentSection = /(?:En contra:|(?:^|[|\n]|\/\/)\s*Vs:)(.*?)(?=(?:[|\n]|\/\/)\s*(?:Aliados|A favor):|$)/is
+const sectionHeading = /(?:^|[|\n]|\/\/|(?=En contra:))\s*(Aliados|A favor|Vs|En contra):/i
 
 export class SoloBoom {
   constructor (readonly http = new Http()) {}
 
-  async opponents () {
+  async participants () {
     const text = await this.http.text(checkUrl)
-    const opponents = opponentSection.exec(text)
-    if (!opponents) return text.includes('NO está en partida ahora.') ? null : undefined
-    return opponents[1]?.trim() || undefined
+    if (text.includes('NO está en partida ahora.')) return null
+
+    const sections = text.split(sectionHeading)
+    const allies: string[] = []
+    const opponents: string[] = []
+    for (let i = 1; i < sections.length; i += 2) {
+      const heading = sections[i]!.toLowerCase()
+      const names = sections[i + 1]!.trim()
+      if (names) {
+        const group = heading === 'aliados' || heading === 'a favor' ? allies : opponents
+        group.push(names)
+      }
+    }
+    return { allies: allies.join(' // '), opponents: opponents.join(' // ') }
   }
 }
