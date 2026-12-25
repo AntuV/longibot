@@ -11,7 +11,6 @@ import type { Twitch } from '../../packages/infrastructure/src/adapters/twitch.j
 import type { ExternalPrediction, PredictionsPort } from '../../packages/features/src/predictions.js'
 import { Http, ProviderError } from '../../packages/infrastructure/src/adapters/http.js'
 import { Discord } from '../../packages/infrastructure/src/adapters/discord.js'
-import { SoloBoom } from '../../packages/infrastructure/src/adapters/soloboom.js'
 import { normalize } from '../../packages/infrastructure/src/adapters/eventsub.js'
 const now = 1_000_000
 const actor = { id: 'u', name: 'Mod', admin: true }
@@ -69,7 +68,7 @@ describe('!clip', () => {
     const url = 'https://clips.twitch.tv/example'
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ id: 'message-id' }))
     const webhook = 'https://discord.com/api/webhooks/123/example-secret'
-    runtime = new Runtime(store, riot, twitch, predictions, 'b', undefined, new Discord(webhook, new Http(fetcher)))
+    runtime = new Runtime(store, riot, twitch, predictions, 'b', new Discord(webhook, new Http(fetcher)))
     twitch.getClip.mockResolvedValueOnce({ id: 'example', url, title: 'Título del stream @everyone' })
     await runtime.tick(now + 2000)
     expect(twitch.send).toHaveBeenCalledExactlyOnceWith('b', '¡Clip creado! https://clips.twitch.tv/example', 'chat-untitled')
@@ -93,7 +92,7 @@ describe('!clip', () => {
     expect(twitch.getClip).toHaveBeenCalledWith('example')
     expect(twitch.send).not.toHaveBeenCalled()
     const publishClip = vi.fn<Discord['publishClip']>().mockRejectedValue(new ProviderError(403))
-    runtime = new Runtime(store, riot, twitch, predictions, 'b', undefined, { publishClip })
+    runtime = new Runtime(store, riot, twitch, predictions, 'b', { publishClip })
     twitch.getClip.mockResolvedValueOnce({ id: 'example', url, title: '¡Qué  jugada! & GG' })
     await runtime.tick(now + 4000)
     expect(twitch.send).toHaveBeenCalledExactlyOnceWith('b', `¡Clip creado! ${url}`, 'chat-clip')
@@ -124,7 +123,7 @@ describe('!clip', () => {
 
   it('does not publish to Discord if the task was already finished during confirmation', async () => {
     const publishClip = vi.fn<Discord['publishClip']>()
-    runtime = new Runtime(store, riot, twitch, predictions, 'b', undefined, { publishClip })
+    runtime = new Runtime(store, riot, twitch, predictions, 'b', { publishClip })
     await command('finished', '!clip Una jugada')
     await runtime.chatTasks(now)
     twitch.getClip.mockImplementationOnce(async () => {
@@ -147,95 +146,14 @@ describe('!clip', () => {
     expect(store.state.chatTasks).toEqual({})
   })
 })
-describe('SoloBoom participants', () => {
-  const prefix = '🟢 @longii_ (SB Winner#SB6 | Oro IV 5 LP) jugando Tristana (0 min).'
-  const opponent = '@pancheeto_ [Sylas - Oro II 81 LP]'
-  const currentPrefix = '🟢 @longii_ [Mid] (SB Winner#SB6 | Platino I 11 LP · 64% WR | Sesión: 6V-10D (38%)) jugando Vex (0m).'
-  const currentOpponent = '@franmota18 [Maestro Yi · EIV 17LP]'
-  const mixedPrefix = '🟢 @longii_ [MID] (SB Winner#SB6 | Esmeralda II 11 LP · 65% WR | Sesión: 8V-3D (73%)) jugando Miss Fortune (2m).'
-  const nilahPrefix = '🟢 @longii_ [MID] (SB Winner#SB6 | Esmeralda II 11 LP · 65% WR | Sesión: 8V-3D (73%)) jugando Nilah (0m).'
-  const allies = '@1hern_ (HIGH) [Talon · DIII 7LP]'
-  const rival = '@lcopia (HIGH) [Ekko · EI 7LP]'
-
-  function setup () {
-    const fetcher = vi.fn<typeof fetch>()
-    const soloBoom = new SoloBoom(new Http(fetcher))
-    runtime = new Runtime(store, riot, twitch, predictions, 'b', soloBoom)
-    store.state.account = account
-    store.state.settings.predictions.enabled = false
-    riot.poll.mockResolvedValue(game)
-    return fetcher
-  }
-
-  it.each([
-    { text: `${prefix} | En contra: ${opponent}`, announcement: `En contra: ${opponent}` },
-    { text: `${prefix} En contra: ${opponent}`, announcement: `En contra: ${opponent}` },
-    { text: `${prefix} | En contra: ${opponent}, @otro [Senna - Plata I 15 LP]`, announcement: `En contra: ${opponent}, @otro [Senna - Plata I 15 LP]` },
-    { text: `${currentPrefix} | Vs: ${currentOpponent}`, announcement: `En contra: ${currentOpponent}` },
-    { text: `${currentPrefix} | A favor: @otro [Senna]`, announcement: 'Aliados: @otro [Senna]' },
-    { text: `${nilahPrefix} | Aliados: @1hern_ (HIGH) [Kayn · DIII 7LP]`, announcement: 'Aliados: @1hern_ (HIGH) [Kayn · DIII 7LP]' },
-    { text: `${mixedPrefix} | Vs: // Aliados: ${allies}, @otro [Senna]`, announcement: `Aliados: ${allies}, @otro [Senna]` },
-    { text: `${mixedPrefix} | Aliados: // Vs: ${rival}`, announcement: `En contra: ${rival}` },
-    { text: `${currentPrefix} | A favor: @aliado [Senna] | Vs: ${currentOpponent}, ${opponent}`, announcement: `Aliados: @aliado [Senna] | En contra: ${currentOpponent}, ${opponent}` },
-    { text: `${mixedPrefix} | Aliados: ${allies} // Vs: ${rival}`, announcement: `Aliados: ${allies} | En contra: ${rival}` },
-    { text: `${mixedPrefix} | Vs: ${rival} // Aliados: ${allies}`, announcement: `Aliados: ${allies} | En contra: ${rival}` },
-    { text: `${mixedPrefix} | Vs: ${rival} | A favor: ${allies}`, announcement: `Aliados: ${allies} | En contra: ${rival}` },
-    { text: `${mixedPrefix}\r\nVs: ${rival} // ${currentOpponent}\r\nAliados: ${allies}`, announcement: `Aliados: ${allies} | En contra: ${rival} // ${currentOpponent}` }
-  ])('announces $announcement in blue once per game', async ({ text, announcement }) => {
-    const fetcher = setup().mockResolvedValueOnce(new Response(text))
-    await runtime.poll(now)
-    await runtime.tick(now)
-    await runtime.poll(now + 45_000)
-    await runtime.tick(now + 45_000)
-
-    expect(fetcher).toHaveBeenCalledExactlyOnceWith('https://bot-soloboom.onrender.com/check?player=longii', expect.any(Object))
-    expect(twitch.announce).toHaveBeenCalledExactlyOnceWith('b', `#SB6 ${announcement}`, { color: 'blue', fallbackToChat: false })
-    expect(twitch.send).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    'Sin otros participantes del Soloboom en la sala.',
-    'Sin otros #SB6 en sala.',
-    '| A favor: ',
-    '| Aliados: // Vs: ',
-    '| En contra: ',
-    '| Vs: '
-  ])('stays silent with %s', async suffix => {
-    const fetcher = setup().mockResolvedValueOnce(new Response(`${prefix} ${suffix}`))
-    await runtime.poll(now)
-    await runtime.tick(now)
-    await runtime.poll(now + 45_000)
-    expect(fetcher).toHaveBeenCalledOnce()
-    expect(twitch.announce).not.toHaveBeenCalled()
-    expect(twitch.send).not.toHaveBeenCalled()
-  })
-
-  it('prefixes each part and preserves the list when it exceeds the chat message limit', async () => {
-    const opponents = Array.from({ length: 12 }, (_, i) => `@rival${i} [Sylas - Oro II 81 LP]`).join(', ') + `, ${opponent}`.repeat(5)
-    setup().mockResolvedValueOnce(new Response(`${prefix} | Aliados: ${allies} // En contra: ${opponents}`))
-    await runtime.poll(now)
-    await runtime.tick(now)
-    await runtime.tick(now + 2000)
-    expect(twitch.announce).toHaveBeenCalledTimes(2)
-    const texts = twitch.announce.mock.calls.map(([, text]) => text)
-    expect(texts.every(text => text.startsWith('#SB6 '))).toBe(true)
-    expect(texts.map(text => text.slice('#SB6 '.length)).join(' ')).toBe(`Aliados: ${allies} | En contra: ${opponents}`)
-  })
-
-  it.each([503, 200])('retries when SoloBoom is unavailable or has yet to detect the match (HTTP %s)', async status => {
-    const fetcher = setup()
-      .mockResolvedValueOnce(new Response('⚪ @longii_ (SB Winner#SB6 | Oro II 70 LP) NO está en partida ahora.', { status }))
-      .mockResolvedValueOnce(new Response(`${prefix} | En contra: ${opponent}`))
-    await runtime.poll(now)
-    await runtime.tick(now)
-    expect(twitch.announce).not.toHaveBeenCalled()
-    expect(store.state.tracking).toBe('active')
-
-    await runtime.poll(now + 45_000)
-    await runtime.tick(now + 45_000)
-    expect(fetcher).toHaveBeenCalledTimes(2)
-    expect(twitch.announce).toHaveBeenCalledExactlyOnceWith('b', `#SB6 En contra: ${opponent}`, { color: 'blue', fallbackToChat: false })
-  })
+it('discards queued SB6 announcements even during the same match', async () => {
+  store.state.settings.tracking.enabled = true
+  store.state.activeGame = game.id
+  message(store.state, 'legacy', '#SB6', now).soloBoomGameId = game.id
+  await runtime.deliverMessages(now)
+  expect(store.state.messages.legacy).toBeUndefined()
+  expect(twitch.announce).not.toHaveBeenCalled()
+  expect(twitch.send).not.toHaveBeenCalled()
 })
 
 describe('Riot polling and downtime reconciliation', () => {

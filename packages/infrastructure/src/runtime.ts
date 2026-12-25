@@ -1,12 +1,11 @@
 import { confirmGame, observeGame } from '../../features/src/games.js'
-import { message, messageLimit, DomainError } from '../../features/src/model.js'
+import { message, DomainError } from '../../features/src/model.js'
 import type { ChatTask, ClipRequest } from '../../features/src/model.js'
 import { playStory, triviaTick, triviaDelivered } from '../../features/src/games-play.js'
 import type { PredictionsPort, ExternalPrediction } from '../../features/src/predictions.js'
 import type { Store } from './store.js'
 import type { Match, Riot } from './adapters/riot.js'
 import type { Twitch } from './adapters/twitch.js'
-import type { SoloBoom } from './adapters/soloboom.js'
 import type { Discord } from './adapters/discord.js'
 import { matchResult } from './adapters/riot.js'
 import { ProviderError } from './adapters/http.js'
@@ -35,21 +34,8 @@ function gameAnnouncement (match: Match, puuid: string, result: NonNullable<Retu
   return stats.join(' · ')
 }
 
-function * soloBoomAnnouncements (text: string) {
-  const prefix = '#SB6 '
-  const textLimit = messageLimit - prefix.length
-  while (text.length > textLimit) {
-    const space = text.lastIndexOf(' ', textLimit)
-    const limit = (text.codePointAt(textLimit - 1) ?? 0) > 0xffff ? textLimit - 1 : textLimit
-    const cut = space > 0 ? space : limit
-    yield prefix + text.slice(0, cut)
-    text = text.slice(cut).trimStart()
-  }
-  if (text) yield prefix + text
-}
-
 export class Runtime {
-  constructor (readonly store: StateStore, readonly riot: Pick<Riot, 'result' | 'history' | 'poll' | 'lol'>, readonly twitch: Pick<Twitch, 'announce' | 'send' | 'user' | 'createClip' | 'getClip'>, readonly predictions: PredictionsPort, readonly broadcasterId: string, readonly soloBoom?: Pick<SoloBoom, 'participants'>, readonly discord?: Pick<Discord, 'publishClip'>) {}
+  constructor (readonly store: StateStore, readonly riot: Pick<Riot, 'result' | 'history' | 'poll' | 'lol'>, readonly twitch: Pick<Twitch, 'announce' | 'send' | 'user' | 'createClip' | 'getClip'>, readonly predictions: PredictionsPort, readonly broadcasterId: string, readonly discord?: Pick<Discord, 'publishClip'>) {}
   async error (feature: string, error: unknown, now: number) {
     await this.store.change(s => { s.errors.push({ feature, at: now, message: error instanceof DomainError || error instanceof ProviderError ? error.message : 'Falla de integración; revisar conexión' }); s.errors = s.errors.slice(-100) })
   }
@@ -103,29 +89,6 @@ export class Runtime {
       await this.error('riot', e, now)
       throw e
     }
-    if (active && !s.games[active.id]?.soloBoomChecked && !s.games[active.id]?.endedAt) await this.checkSoloBoom(active.id, now)
-  }
-
-  private async checkSoloBoom (gameId: string, now: number) {
-    if (!this.soloBoom) return
-    let participants: Awaited<ReturnType<SoloBoom['participants']>>
-    try { participants = await this.soloBoom.participants() } catch (error) {
-      await this.error('soloboom', error, now)
-      return
-    }
-    // Riot may detect the current match before SoloBoom does.
-    if (participants === null) return
-    const { allies, opponents } = participants
-    const text = [allies && `Aliados: ${allies}`, opponents && `En contra: ${opponents}`].filter(Boolean).join(' | ')
-    const announcements = [...soloBoomAnnouncements(text)]
-    await this.store.change(s => {
-      const game = s.games[gameId]
-      if (!game || s.activeGame !== gameId || game.endedAt || game.soloBoomChecked) return
-      game.soloBoomChecked = true
-      for (const [part, text] of announcements.entries()) {
-        message(s, `game:soloboom:${gameId}:${part}`, text, now).soloBoomGameId = gameId
-      }
-    })
   }
 
   async reconcilePredictions (now: number) {
@@ -205,7 +168,7 @@ export class Runtime {
         delete s.messages[m.id]
         return false
       }
-      if (m.soloBoomGameId && (!s.settings.tracking.enabled || s.activeGame !== m.soloBoomGameId)) {
+      if (m.soloBoomGameId) {
         delete s.messages[m.id]
         return false
       }
@@ -222,8 +185,8 @@ export class Runtime {
     })
     if (!claimed) return
     try {
-      const id = next.gameResultAnnouncement || next.soloBoomGameId
-        ? await this.twitch.announce(this.broadcasterId, next.text, { fallbackToChat: false, ...(next.soloBoomGameId ? { color: 'blue' } : {}) })
+      const id = next.gameResultAnnouncement
+        ? await this.twitch.announce(this.broadcasterId, next.text, { fallbackToChat: false })
         : next.predictionInvite
           ? await this.twitch.announce(this.broadcasterId, next.text)
           : await this.twitch.send(this.broadcasterId, next.text, next.replyTo)
@@ -240,7 +203,7 @@ export class Runtime {
       })
     } catch (e) {
       const status = e instanceof ProviderError || e instanceof DomainError ? e.status : undefined
-      const rejectedAnnouncement = (next.predictionInvite || next.gameResultAnnouncement || next.soloBoomGameId) && status !== undefined && status >= 400 && status < 500 && status !== 429
+      const rejectedAnnouncement = (next.predictionInvite || next.gameResultAnnouncement) && status !== undefined && status >= 400 && status < 500 && status !== 429
       if (rejectedAnnouncement || (next.replyTo && (status === 400 || status === 404 || status === 422))) {
         await this.store.change(s => {
           delete s.messages[next.id]
