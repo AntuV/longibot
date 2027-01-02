@@ -10,7 +10,7 @@ export interface Feature { name: string, events: string[], handle: (s: State, e:
 const all = ['*']
 const helpCommand: Command = ({ state, id, at, replyTo }) => {
   const available = registeredCommands(state)
-  const usage = ['!lol <campeón>', '!recordar <texto|lista|quitar id> o !recordar al responder (mods)', '!clip [título] (seguidores)']
+  const usage = ['!campeon <campeón>', '!recordar <texto|lista|quitar id> o !recordar al responder (mods)', '!clip [título] (seguidores)']
   if (available.includes('!pregunta')) usage.push('!pregunta <va|saltear> (mods)')
   if (available.includes('!historia')) usage.push('!historia [@usuario]')
   message(state, id, usage.join(' · '), at, undefined, replyTo)
@@ -36,7 +36,7 @@ export const features: Feature[] = [
     commands: {
       '!ayuda': helpCommand,
       '!comandos': helpCommand,
-      '!lol': ({ state: s, id, at, replyTo }) => message(s, id, 'Usá !lol <campeón>.', at, undefined, replyTo),
+      '!campeon': ({ state: s, id, at, replyTo }) => message(s, id, 'Usá !campeon <campeón>.', at, undefined, replyTo),
       '!clip': ({ state, actor, id, text, at, replyTo }) => {
         const title = text.slice('!clip'.length).trim()
         state.chatTasks[id] ??= { id, actor, text, at, replyTo, clip: title ? { title } : {} }
@@ -67,9 +67,9 @@ function channelEvent (s: State, e: DomainEvent) {
     if (typeof e.data.userId !== 'string' || typeof e.data.text !== 'string') return
     const actor = { id: e.data.userId, name: String(e.data.userName), admin: e.data.admin === true }
     const replyTo = typeof e.data.chatMessageId === 'string' ? e.data.chatMessageId : undefined
-    const deferredCommand = /^!(lol|historia)\s+\S/i.exec(e.data.text)?.[1]?.toLowerCase()
+    const deferredCommand = /^!(campeon|historia)\s+\S/i.exec(e.data.text)?.[1]?.toLowerCase()
     if (deferredCommand) {
-      if (deferredCommand === 'lol' || s.settings.stories.enabled) s.chatTasks[e.id] ??= { id: e.id, actor, text: e.data.text, at: e.at, replyTo }
+      if (deferredCommand === 'campeon' || s.settings.stories.enabled) s.chatTasks[e.id] ??= { id: e.id, actor, text: e.data.text, at: e.at, replyTo }
     } else {
       const replyParentText = typeof e.data.replyParentText === 'string' ? e.data.replyParentText : undefined
       const replyParentAuthor = typeof e.data.replyParentAuthor === 'string' ? e.data.replyParentAuthor : undefined

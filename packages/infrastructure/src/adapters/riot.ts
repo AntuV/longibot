@@ -29,7 +29,7 @@ export class Riot {
   async request (host: string, path: string) {
     const now = Date.now()
     this.budget = this.budget.filter(t => now - t < 120_000)
-    // Conservative global budget shared by polling and !lol.
+    // Conservative global budget shared by polling and !campeon.
     if (this.budget.length >= 90 || this.budget.filter(t => now - t < 1000).length >= 18) throw new ProviderError(429, 1000)
     if (!this.apiKey) throw new DomainError('Falta RIOT_API_KEY', 503)
     this.budget.push(now)
@@ -70,7 +70,7 @@ export class Riot {
   }
 
   async lol (a: Account, query: string) {
-    if (!query.trim()) return 'Usá !lol <campeón>.'
+    if (!query.trim()) return 'Usá !campeon <campeón>.'
     const active = await this.active(a)
     if (!active || active.gameQueueConfigId !== 420) return 'La cuenta no está en una partida SoloQ.'
     const catalog = Object.values(await this.championCatalog())

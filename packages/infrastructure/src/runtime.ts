@@ -280,7 +280,7 @@ export class Runtime {
         continue
       }
       const [command, ...args] = task.text.split(/\s+/)
-      const isLol = command?.toLowerCase() === '!lol'
+      const isLol = command?.toLowerCase() === '!campeon'
       try {
         const current = await this.store.read()
         if (isLol) {
@@ -289,7 +289,7 @@ export class Runtime {
           await this.store.change(s => { s.cooldowns.lol = now + 120_000 })
           const result = await this.riot.lol(current.account, args.join(' '))
           await this.store.change(s => message(s, task.id, result, now, undefined, task.replyTo))
-        } else if (current.settings.stories.enabled) {
+        } else if (command?.toLowerCase() === '!historia' && current.settings.stories.enabled) {
           const guest = await this.twitch.user(args[0]!.replace(/^@/, ''))
           await this.store.change(s => {
             if (s.settings.stories.enabled) playStory(s, task.actor, { id: guest.id, name: guest.display_name, admin: false }, task.id, now, Math.random(), task.replyTo)

@@ -58,7 +58,7 @@ Los tests de HTTP usan Fastify real, sesiones y estado PostgreSQL reales. Las re
 ## Políticas y adaptaciones
 
 - Predictions predeterminadas: «¿Gana esta partida?» / «Sí» / «No», 300 segundos, resolución automática habilitada. Un remake confirmado se cancela/reembolsa. Se conserva control administrativo y se respeta lo resuelto manualmente en Twitch.
-- El seguimiento intenta todas las colas detectables; `!lol` conserva SoloQ. La lista de colas de configuración filtra la elegibilidad de predictions; todos los consumidores comparten identidad/ciclo de partida. `onlyLive=false` por defecto.
+- El seguimiento intenta todas las colas detectables; `!campeon` conserva SoloQ. La lista de colas de configuración filtra la elegibilidad de predictions; todos los consumidores comparten identidad/ciclo de partida. `onlyLive=false` por defecto.
 - No se abren predictions históricas ni tardías. Una creación incierta requiere vincular el ID verificado; no se deduce propiedad por coincidencia de texto.
 - La historia consultada para reconstruir la primera partida siguiente debe ser completa. Si se trunca a 20 partidas y no puede probarse el destino, queda una alerta/revisión, sin asignación arbitraria. Los eventos tardíos se comparan por identidad y tiempo.
 - Se conserva trivia/historias con flags apagados. No hay timeouts reales ni sanciones implícitas para el invitado. Cada ganador suma una victoria; no se conservó ninguna economía.

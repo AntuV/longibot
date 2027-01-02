@@ -329,7 +329,7 @@ describe('prediction operations and recovery', () => {
 describe('chat delivery', () => {
   it.each([
     ['!ayuda', '!clip [título]'],
-    ['!lol  ', 'Usá !lol <campeón>.'],
+    ['!campeon  ', 'Usá !campeon <campeón>.'],
     ['!recordar lista', 'Sin recordatorios pendientes.'],
     ['!recordar quitar missing', 'Recordatorio inexistente']
   ])('replies to %s in the original thread', async (text, response) => {
@@ -446,17 +446,17 @@ describe('chat delivery', () => {
 })
 describe('external chat queries', () => {
   it('handles LoL cooldown, missing account, errors and successful replies without permanent locks', async () => {
-    await command('missing', '!lol ahri', false); await runtime.chatTasks(now)
+    await command('missing', '!campeon ahri', false); await runtime.chatTasks(now)
     expect(store.state.messages['error:missing']).toMatchObject({ text: expect.stringContaining('configurada'), replyTo: 'chat-missing' })
-    store.state.account = account; await command('ok', '!lol ahri', false); await runtime.chatTasks(now)
+    store.state.account = account; await command('ok', '!campeon ahri', false); await runtime.chatTasks(now)
     expect(riot.lol).toHaveBeenCalledOnce()
     expect(store.state.messages.ok).toMatchObject({ text: 'LoL result', replyTo: 'chat-ok' })
-    await command('cooldown', '!lol ahri', false); await runtime.chatTasks(now)
+    await command('cooldown', '!campeon ahri', false); await runtime.chatTasks(now)
     expect(store.state.messages['error:cooldown']).toMatchObject({ text: expect.stringContaining('cooldown'), replyTo: 'chat-cooldown' })
-    riot.lol.mockRejectedValue(new Error('secret')); await command('error', '!lol ahri'); await runtime.chatTasks(now)
+    riot.lol.mockRejectedValue(new Error('secret')); await command('error', '!campeon ahri'); await runtime.chatTasks(now)
     expect(store.state.messages['error:error']).toMatchObject({ text: 'No se pudo completar la consulta; intentá nuevamente.', replyTo: 'chat-error' })
     expect(store.state.chatTasks).toEqual({})
-    riot.lol.mockResolvedValue('recovered'); await command('recover', '!lol ahri', false); await runtime.chatTasks(now + 121_000)
+    riot.lol.mockResolvedValue('recovered'); await command('recover', '!campeon ahri', false); await runtime.chatTasks(now + 121_000)
     expect(store.state.messages.recover).toMatchObject({ text: 'recovered', replyTo: 'chat-recover' })
   })
   it('resolves guest identities and respects disabled stories before calling Twitch', async () => {
@@ -480,7 +480,7 @@ it('starts the trivia answer window only after acknowledged delivery and applies
   triviaDelivered(store.state, 'other-message', now)
   store.state.settings.trivia.enabled = false; triviaDelivered(store.state, 'trivia:missing', now)
   store.state.account = account
-  for (const id of ['first', 'second']) store.state.chatTasks[id] = { id, actor: { ...actor, admin: false }, text: '!lol Ahri', at: now }
+  for (const id of ['first', 'second']) store.state.chatTasks[id] = { id, actor: { ...actor, admin: false }, text: '!campeon Ahri', at: now }
   await runtime.chatTasks(now)
   expect(riot.lol).toHaveBeenCalledOnce(); expect(store.state.messages['error:second']?.text).toContain('cooldown')
 })

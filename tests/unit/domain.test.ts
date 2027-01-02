@@ -192,7 +192,7 @@ describe('feature composition and commands', () => {
     channel.handle(s, event('stream.started.v1', {})); expect(s.live).toBe(true)
     channel.handle(s, event('stream.ended.v1', {})); expect(s.live).toBe(false)
     channel.handle(s, event('chat.message.received.v1', {})); expect(s.messages).toEqual({})
-    channel.handle(s, event('chat.message.received.v1', { userId: '2', userName: 'V', text: '!lol Ahri' }, now, 'lol'))
+    channel.handle(s, event('chat.message.received.v1', { userId: '2', userName: 'V', text: '!campeon Ahri' }, now, 'lol'))
     channel.handle(s, event('chat.message.received.v1', { userId: '2', userName: 'V', text: '!historia' }, now, 'story'))
     channel.handle(s, event('chat.message.received.v1', { userId: '2', userName: 'V', text: '!HISTORIA @guest' }, now, 'guest-story'))
     expect(Object.keys(s.chatTasks)).toEqual(['lol'])
@@ -200,6 +200,16 @@ describe('feature composition and commands', () => {
     s.settings.stories.enabled = true
     channel.handle(s, event('chat.message.received.v1', { userId: '2', userName: 'V', text: '!HISTORIA @guest' }, now, 'enabled-story'))
     expect(s.chatTasks['enabled-story']).toBeDefined()
+  })
+  it('leaves !lol to Nightbot even when stories are enabled', () => {
+    const s = state()
+    s.settings.stories.enabled = true
+    const channel = features.find(f => f.name === 'channel-events')!
+    for (const text of ['!lol', '!LOL Ahri']) {
+      channel.handle(s, event('chat.message.received.v1', { userId: '2', userName: 'V', text }, now, text))
+    }
+    expect(s.messages).toEqual({})
+    expect(s.chatTasks).toEqual({})
   })
   it('uses primary gift signals, rule IDs and anonymous identities without duplicate messages', () => {
     const s = state(); const handler = features.find(f => f.name === 'channel-events')!.handle
@@ -224,9 +234,9 @@ describe('feature composition and commands', () => {
     chat(s, mod, 'list', '!recordar lista', now); expect(s.messages.list?.text).toContain('hello')
     chat(s, mod, 'cancel', '!recordar quitar 3', now); expect(s.reminders['3']?.status).toBe('canceled')
     chat(s, viewer, 'deny', '!recordar no', now); expect(s.messages['error:deny']?.text).toContain('moderador')
-    expect(s.messages['0']?.text).toContain('!lol')
+    expect(s.messages['0']?.text).toContain('!campeon')
     expect(s.messages['0']?.text).toContain('!clip [título] (seguidores)')
-    expect(s.messages['0']?.text).not.toMatch(/!victorias|!config|!historia|!pregunta/)
+    expect(s.messages['0']?.text).not.toMatch(/!lol|!victorias|!config|!historia|!pregunta/)
     expect(s.messages['1']?.text).toBe(s.messages['0']?.text)
     for (const id of ['5', '6', '7', '8', '9', '10', '11', '12', '13', '14']) {
       expect(s.messages[id]).toBeUndefined()
@@ -257,7 +267,7 @@ it('registers commands by feature, gates disabled modules, isolates bot messages
   s.settings.stories.enabled = true; expect(registeredCommands(s)).toContain('!historia')
   const extra = { name: 'extra', events: [], handle: () => {}, commands: { '!extra': () => { throw new Error('programmer failure') } } }
   expect(() => chat(s, mod, 'extra', '!extra', now, { random: 0, registry: [...features, extra] })).toThrow('programmer failure')
-  chat(s, mod, 'lolhelp', '!lol', now); expect(s.messages.lolhelp?.text).toContain('Usá')
+  chat(s, mod, 'lolhelp', '!campeon', now); expect(s.messages.lolhelp?.text).toContain('Usá')
   for (const f of features.filter(f => f.events.length === 0)) f.handle(s, event('unused', {}))
   features.find(f => f.name === 'channel-events')!.handle(s, event('chat.message.received.v1', { self: true, userId: 'bot', userName: 'Bot', text: '!ayuda' }, now, 'self'))
   expect(s.messages.self).toBeUndefined()

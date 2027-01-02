@@ -3,7 +3,7 @@
 Bot de Twitch para un canal (`TWITCH_CHANNEL=longii_` por defecto), con dashboard para el streamer y moderadores actuales. Implementa las secciones vigentes 1–10 del [inventario funcional](docs/inventario-funcional.md). No contiene economía propia, apuestas propias, clips, TTS ni animé.
 
 - EventSub firmado para chat, canjes, Bits/Power-ups, destacados, subs/regalos, follows, directo y predictions. Acciones de respuesta configurables desde el panel.
-- Seguimiento LoL mediante Spectator-V5/Match-V5 y consulta `!lol <campeón>` de SoloQ con catálogo actualizado de Data Dragon.
+- Seguimiento LoL mediante Spectator-V5/Match-V5 y consulta `!campeon <campeón>` de SoloQ con catálogo actualizado de Data Dragon.
 - Prediction «¿Gana esta partida?» con Sí/No y recepción de 300 segundos. Resolución automática con resultado confirmado; remake confirmado cancela y reembolsa en Twitch. Respeta resoluciones manuales y conflictos.
 - Recordatorios persistentes de mods: partida actual o próxima, recuperación tras caídas y revisión explícita de entregas inciertas.
 - Trivia e historias apagadas inicialmente. Banco, rotación, rondas manuales/automáticas, cooldowns e historias individuales/dúo; premios exclusivamente en victorias por usuario. Sin timeouts reales.
@@ -61,7 +61,7 @@ El agregado funcional de cada canal se guarda en `channel_state.data` como un do
 
 ## Comandos
 
-`!ayuda`, `!comandos` y `!lol <campeón>`. Los moderadores, el streamer y el propietario configurado pueden usar `!recordar <texto>`, `!recordar lista` y `!recordar quitar <id>`. Cuando se habilitan los módulos correspondientes, también están disponibles `!pregunta va` y `!pregunta saltear` para esos roles, y `!historia [@usuario]` para todo el chat. `!ayuda` y `!comandos` muestran los juegos habilitados. El bot ignora los comandos de juegos deshabilitados. La configuración se administra en el panel.
+`!ayuda`, `!comandos` y `!campeon <campeón>`. Los moderadores, el streamer y el propietario configurado pueden usar `!recordar <texto>`, `!recordar lista` y `!recordar quitar <id>`. Cuando se habilitan los módulos correspondientes, también están disponibles `!pregunta va` y `!pregunta saltear` para esos roles, y `!historia [@usuario]` para todo el chat. `!ayuda` y `!comandos` muestran los juegos habilitados. El bot ignora los comandos de juegos deshabilitados. La configuración se administra en el panel.
 
 `!clip [título]` crea un clip del directo con la duración predeterminada de Twitch (30 segundos) y responde al mensaje del comando con el enlace público. `!clip` usa el título del directo y `!clip La remontada imposible` usa el título indicado. Pueden usarlo el streamer y cualquier persona que siga el canal, desde el momento en que empieza a seguirlo. Si la cuenta del canal ya estaba conectada, el streamer debe reconectarla desde el panel para conceder el permiso `clips:edit`.
 

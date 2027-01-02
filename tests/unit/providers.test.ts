@@ -307,7 +307,7 @@ describe('Riot adapter', () => {
     now.mockReturnValue(200_000); await riot.history(account)
     await expect(new Riot('', new Http(f)).history(account)).rejects.toThrow('RIOT_API_KEY')
   })
-  it('caches current champion catalog and handles every !lol validation branch', async () => {
+  it('caches current champion catalog and handles every !campeon validation branch', async () => {
     const f = fetcher().mockResolvedValueOnce(json(['1.0'])).mockResolvedValueOnce(json({ data: { Ahri: { id: 'Ahri', name: 'Ahri', key: '103' }, Akali: { id: 'Akali', name: 'Akali', key: '84' } } }))
     const riot = new Riot('key', new Http(f))
     expect(await riot.championCatalog()).toHaveProperty('Ahri'); await riot.championCatalog(); expect(f).toHaveBeenCalledTimes(2)

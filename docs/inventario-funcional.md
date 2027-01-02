@@ -18,7 +18,7 @@ El relevamiento original fue documental. La implementación y su evidencia local
 | Eventos de Twitch | Reaccionar a canjes, Bits, Power-ups, mensajes destacados, subs, regalos de subs y follows | Habilitado; acciones configurables |
 | Apuestas propias | Eliminar motor, participaciones, reparto y comandos dinámicos | Reemplazado por predictions nativas |
 | Predictions | Creación automática al comenzar cada partida; recepción durante 5 minutos | Habilitado, sujeto a disponibilidad de Twitch |
-| League of Legends | Conservar consulta `!lol` adaptada a las APIs vigentes y agregar seguimiento de inicio/fin de partida | Habilitado |
+| League of Legends | Conservar consulta `!campeon` adaptada a las APIs vigentes y agregar seguimiento de inicio/fin de partida | Habilitado |
 | Recordatorios | Mods encolan ítems para el final de la partida actual o de la siguiente si no hay una activa | Habilitado |
 | Trivia | Conservar banco, rondas manuales/automáticas, respuestas y rotación; contar victorias | **Deshabilitado** |
 | Historias | Conservar juego individual/dúo y cooldowns; contar victorias | **Deshabilitado** |
@@ -81,7 +81,7 @@ Persistir renovación de tokens y detectar autorización revocada. No publicar s
 
 ## 3. Seguimiento de partidas de League of Legends
 
-Crear un módulo proveedor del ciclo de partida, independiente de predictions y recordatorios. Una cuenta seguida por canal como base propuesta; usar Riot ID, PUUID y routing regional/plataforma correcto. Conservar `!lol <campeón>` con el alcance legado de SoloQ, actualizando endpoints, catálogo y liberación de bloqueos. El seguimiento para automatizaciones no debe quedar limitado a cola 420 por reutilizar accidentalmente esa restricción del comando.
+Crear un módulo proveedor del ciclo de partida, independiente de predictions y recordatorios. Una cuenta seguida por canal como base propuesta; usar Riot ID, PUUID y routing regional/plataforma correcto. Conservar `!campeon <campeón>` con el alcance legado de SoloQ, actualizando endpoints, catálogo y liberación de bloqueos. El seguimiento para automatizaciones no debe quedar limitado a cola 420 por reutilizar accidentalmente esa restricción del comando.
 
 ### Detección propuesta
 
@@ -271,7 +271,7 @@ Dokploy soporta Compose, configuración explícita del entorno y volúmenes pers
 
 ### Decisiones que todavía faltan
 
-1. Colas/modalidades de LoL incluidas y si las automatizaciones operan solo durante directo. La consulta heredada `!lol` es SoloQ; eso no limita por sí mismo las nuevas automatizaciones.
+1. Colas/modalidades de LoL incluidas y si las automatizaciones operan solo durante directo. La consulta heredada `!campeon` es SoloQ; eso no limita por sí mismo las nuevas automatizaciones.
 2. Las bases de pregunta/opciones fueron aceptadas. La resolución automática y cancelación por remake quedaron confirmadas durante la implementación. Se aplican las reglas conservadoras de detección tardía, conflicto y resultado ambiguo de la sección 4; falta validarlas contra el canal real.
 3. Acción concreta por cada canje, Bits, Power-up, sub, regalo y follow; premios de minijuegos ya definidos como contador de victorias.
 4. Política de timeouts/consentimiento de historias antes de habilitarlas.
@@ -457,7 +457,7 @@ Fuentes: [comando clip](longibot/commands/clip.js), [integración Twitch](longib
 
 ##### 3.6. League of Legends
 
-`!lol <campeón>` consulta al participante que usa ese campeón en la partida actual de la cuenta configurada del streamer. Disponible para cualquiera.
+`!campeon <campeón>` consulta al participante que usa ese campeón en la partida actual de la cuenta configurada del streamer. Disponible para cualquiera.
 
 Flujo implementado:
 
