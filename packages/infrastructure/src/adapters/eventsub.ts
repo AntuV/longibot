@@ -49,6 +49,7 @@ export function normalize (id: string, type: string, data: Record<string, unknow
     if (body.startsWith('!')) text = body
   }
   const chat = {
+    fromOtherChannel: isChat && data.source_broadcaster_user_id != null && data.source_broadcaster_user_id !== broadcasterId,
     ...(isChat && typeof data.message_id === 'string' ? { chatMessageId: data.message_id } : {}),
     ...(reply?.parent_message_body !== undefined ? { replyParentText: reply.parent_message_body } : {}),
     ...(reply?.parent_user_name ? { replyParentAuthor: reply.parent_user_name } : {})

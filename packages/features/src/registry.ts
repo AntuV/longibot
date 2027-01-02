@@ -63,7 +63,7 @@ function channelEvent (s: State, e: DomainEvent) {
   if (e.type === 'stream.started.v1') s.live = true
   if (e.type === 'stream.ended.v1') s.live = false
   if (e.type === 'chat.message.received.v1') {
-    if (e.data.self === true) return
+    if (e.data.self === true || e.data.fromOtherChannel === true) return
     if (typeof e.data.userId !== 'string' || typeof e.data.text !== 'string') return
     const actor = { id: e.data.userId, name: String(e.data.userName), admin: e.data.admin === true }
     const replyTo = typeof e.data.chatMessageId === 'string' ? e.data.chatMessageId : undefined

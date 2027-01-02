@@ -51,6 +51,30 @@ const command = (id: string, text: string, admin = true) => store.emit(() => [{
   data: { userId: actor.id, userName: actor.name, admin, text, chatMessageId: `chat-${id}` }
 }])
 
+describe('Twitch shared chat', () => {
+  const chatEvent = (text: string, source: string | null) => normalize('shared', 'channel.chat.message', {
+    broadcaster_user_id: 'b',
+    source_broadcaster_user_id: source,
+    chatter_user_id: 'u',
+    chatter_user_name: 'Mod',
+    badges: [{ set_id: 'moderator' }],
+    message: { text }
+  }, now, 'b')
+
+  it.each(['!clip', '!recordar jugada', '!campeon Ahri'])('ignores %s copied from another channel', async text => {
+    await store.emit(() => [chatEvent(text, 'other')])
+    expect(store.state.chatTasks).toEqual({})
+    expect(store.state.reminders).toEqual({})
+    expect(store.state.messages).toEqual({})
+  })
+
+  it.each([null, 'b'])('accepts local clips with source %s', async source => {
+    await store.emit(() => [chatEvent('!clip Jugada', source)])
+    await runtime.chatTasks(now)
+    expect(twitch.createClip).toHaveBeenCalledExactlyOnceWith('b', 'Jugada', 'u')
+  })
+})
+
 describe('!clip', () => {
   it('replies when Twitch says the requester does not follow the channel', async () => {
     twitch.createClip.mockResolvedValueOnce(undefined)
